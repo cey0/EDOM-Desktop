@@ -269,13 +269,14 @@ Public Partial Class MainForm
         nameStack.ColumnStyles.Add(New ColumnStyle(SizeType.Percent, 100))
         nameStack.RowStyles.Add(New RowStyle(SizeType.Absolute, 20))
         nameStack.RowStyles.Add(New RowStyle(SizeType.Absolute, 18))
-        nameStack.Controls.Add(Ui.Label("Nadra Arifin", Theme.FontUISemi, Theme.Ink, ContentAlignment.BottomRight), 0, 0)
-        nameStack.Controls.Add(Ui.Label("Mahasiswa · TI 2023", Theme.FontSmall, Theme.Ink50, ContentAlignment.TopRight), 0, 1)
+        Dim user = SampleData.CurrentUser
+        nameStack.Controls.Add(Ui.Label(If(user Is Nothing, "Pengguna", user.Name), Theme.FontUISemi, Theme.Ink, ContentAlignment.BottomRight), 0, 0)
+        nameStack.Controls.Add(Ui.Label(If(user Is Nothing, "", user.Program), Theme.FontSmall, Theme.Ink50, ContentAlignment.TopRight), 0, 1)
 
         Dim avatar As New CirclePanel With {
             .Size = New Size(36, 36),
             .FillColor = Theme.Green,
-            .Text = "NA",
+            .Text = If(SampleData.CurrentUser Is Nothing, "?", SampleData.CurrentUser.Initials),
             .Font = Theme.FontCaption,
             .ForeColor = Color.White,
             .Anchor = AnchorStyles.Right,

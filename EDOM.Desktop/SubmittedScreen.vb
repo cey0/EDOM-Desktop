@@ -99,7 +99,7 @@ Public Class SubmittedScreen
         badgeHost.Controls.Add(badge, 1, 0)
         stack.Controls.Add(badgeHost, 0, 0)
         stack.Controls.Add(Ui.Label("Penilaian berhasil dikirim", Theme.FontH2, Theme.Green, ContentAlignment.MiddleCenter), 0, 1)
-        stack.Controls.Add(Ui.Label("Terima kasih, Nadra. Masukan Anda membantu meningkatkan mutu perkuliahan.", Theme.FontSmall, Theme.Ink70, ContentAlignment.TopCenter), 0, 2)
+        stack.Controls.Add(Ui.Label("Terima kasih, " & SampleData.CurrentFirstName & ". Masukan Anda membantu meningkatkan mutu perkuliahan.", Theme.FontSmall, Theme.Ink70, ContentAlignment.TopCenter), 0, 2)
         stack.Controls.Add(Ui.Label("EDOM-2026-1148", Theme.FontSmall, Theme.Ink35, ContentAlignment.TopCenter), 0, 3)
         band.Controls.Add(stack)
         Return band

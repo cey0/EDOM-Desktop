@@ -211,7 +211,7 @@ Public Partial Class LoginForm
         stack.Controls.Add(Ui.Label("Gunakan akun akademik Anda untuk melanjutkan.", Theme.FontSmall, Theme.Ink50, ContentAlignment.TopLeft), 0, 2)
 
         _nim = New FormField("NIM") With {.Dock = DockStyle.Fill}
-        _nim.InputBox.PlaceholderText = "Contoh: 20231004"
+        _nim.InputBox.PlaceholderText = "Contoh: " & EdomStore.DefaultNim
         stack.Controls.Add(_nim, 0, 4)
 
         _password = New FormField("Kata sandi", True) With {.Dock = DockStyle.Fill}
@@ -298,7 +298,7 @@ Public Partial Class LoginForm
         helpStack.RowStyles.Add(New RowStyle(SizeType.Absolute, 22))
         helpStack.RowStyles.Add(New RowStyle(SizeType.Percent, 100))
         helpStack.Controls.Add(Ui.Label("Belum punya akses?", Theme.FontUISemi, Theme.Ink, ContentAlignment.MiddleLeft), 0, 0)
-        helpStack.Controls.Add(Ui.Label("Akun EDOM dibuat otomatis untuk mahasiswa aktif. Hubungi admin akademik jika NIM Anda belum terdaftar.", Theme.FontSmall, Theme.Ink50, ContentAlignment.TopLeft), 0, 1)
+        helpStack.Controls.Add(Ui.Label("Akun demo: NIM " & EdomStore.DefaultNim & " · kata sandi " & EdomStore.DefaultPassword & ". Hubungi admin akademik jika NIM Anda belum terdaftar.", Theme.FontSmall, Theme.Ink50, ContentAlignment.TopLeft), 0, 1)
         help.Controls.Add(helpStack)
         stack.Controls.Add(help, 0, 14)
 
@@ -321,6 +321,15 @@ Public Partial Class LoginForm
             Return
         End If
 
+        Dim user = EdomStore.Authenticate(_nim.InputBox.Text, _password.InputBox.Text)
+        If user Is Nothing Then
+            _error.Text = "NIM atau kata sandi salah."
+            _password.InputBox.Clear()
+            _password.InputBox.Focus()
+            Return
+        End If
+
+        SampleData.CurrentUser = user
         Dim main As New MainForm()
         AddHandler main.FormClosed, Sub() Close()
         main.Show()

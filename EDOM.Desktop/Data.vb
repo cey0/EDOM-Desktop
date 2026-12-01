@@ -8,6 +8,12 @@ Public Module EdomStore
     Private _databasePath As String = ""
     Private ReadOnly MonthNames As String() = {"Jan", "Feb", "Mar", "Apr", "Mei", "Jun", "Jul", "Agu", "Sep", "Okt", "Nov", "Des"}
 
+    ' Akun mahasiswa awal yang dibuat sekali saat database dibuat.
+    Public Const DefaultNim As String = "2311082001"
+    Public Const DefaultName As String = "Nadra Arifin"
+    Public Const DefaultProgram As String = "Mahasiswa · TI 2023"
+    Public Const DefaultPassword As String = "edom123"
+
     Public ReadOnly Property DatabasePath As String
         Get
             If _databasePath.Length = 0 Then
@@ -27,6 +33,7 @@ Public Module EdomStore
                 Seed(connection)
                 WriteMeta(connection, "seeded", "1")
             End If
+            EnsureDefaultUser(connection)
         End Using
         Reload()
     End Sub
@@ -104,6 +111,62 @@ Public Module EdomStore
         End Using
     End Sub
 
+    ''' Memeriksa NIM dan kata sandi terhadap tabel users.
+    ''' Mengembalikan Nothing bila akun tidak ada atau kata sandi salah.
+    Public Function Authenticate(nim As String, password As String) As User
+        If String.IsNullOrWhiteSpace(nim) OrElse String.IsNullOrEmpty(password) Then Return Nothing
+        Using connection = Open()
+            Using command = connection.CreateCommand()
+                command.CommandText = "SELECT nim, name, program, password_hash, password_salt FROM users WHERE nim = $nim"
+                command.Parameters.AddWithValue("$nim", nim.Trim())
+                Using reader = command.ExecuteReader()
+                    If Not reader.Read() Then Return Nothing
+                    Dim storedHash = Convert.FromBase64String(reader.GetString(3))
+                    Dim salt = Convert.FromBase64String(reader.GetString(4))
+                    If Not Security.Cryptography.CryptographicOperations.FixedTimeEquals(storedHash, HashPassword(password, salt)) Then Return Nothing
+                    Return New User With {
+                        .Nim = reader.GetString(0),
+                        .Name = reader.GetString(1),
+                        .Program = reader.GetString(2)
+                    }
+                End Using
+            End Using
+        End Using
+    End Function
+
+    Private Function HashPassword(password As String, salt As Byte()) As Byte()
+        Using derive As New Security.Cryptography.Rfc2898DeriveBytes(password, salt, 100000, Security.Cryptography.HashAlgorithmName.SHA256)
+            Return derive.GetBytes(32)
+        End Using
+    End Function
+
+    ''' Database lama (sebelum tabel users ada) tetap mendapat akun demo.
+    Private Sub EnsureDefaultUser(connection As SqliteConnection)
+        Using command = connection.CreateCommand()
+            command.CommandText = "SELECT COUNT(*) FROM users"
+            If Convert.ToInt32(command.ExecuteScalar()) > 0 Then Return
+        End Using
+        InsertUser(connection, Nothing, DefaultNim, DefaultName, DefaultProgram, DefaultPassword)
+    End Sub
+
+    Private Sub InsertUser(connection As SqliteConnection, transaction As SqliteTransaction,
+                           nim As String, name As String, program As String, password As String)
+        Dim salt = Security.Cryptography.RandomNumberGenerator.GetBytes(16)
+        Dim hash = HashPassword(password, salt)
+        Using command = connection.CreateCommand()
+            If transaction IsNot Nothing Then command.Transaction = transaction
+            command.CommandText =
+                "INSERT INTO users (nim, name, program, password_hash, password_salt) " &
+                "VALUES ($nim, $name, $program, $hash, $salt)"
+            command.Parameters.AddWithValue("$nim", nim)
+            command.Parameters.AddWithValue("$name", name)
+            command.Parameters.AddWithValue("$program", program)
+            command.Parameters.AddWithValue("$hash", Convert.ToBase64String(hash))
+            command.Parameters.AddWithValue("$salt", Convert.ToBase64String(salt))
+            command.ExecuteNonQuery()
+        End Using
+    End Sub
+
     ''' Menyimpan satu jawaban butir agar draf tetap ada setelah aplikasi ditutup.
     Public Sub SaveAnswer(number As Integer, value As Integer)
         Using connection = Open()
@@ -173,7 +236,8 @@ Public Module EdomStore
                 "CREATE TABLE IF NOT EXISTS courses (id INTEGER PRIMARY KEY AUTOINCREMENT, code TEXT NOT NULL UNIQUE, name TEXT NOT NULL, lecturer TEXT NOT NULL, class_name TEXT NOT NULL, schedule TEXT NOT NULL, credits INTEGER NOT NULL, status TEXT NOT NULL, average REAL NOT NULL);" &
                 "CREATE TABLE IF NOT EXISTS questions (number INTEGER PRIMARY KEY, aspect TEXT NOT NULL, prompt TEXT NOT NULL, value INTEGER NOT NULL);" &
                 "CREATE TABLE IF NOT EXISTS aspects (code TEXT PRIMARY KEY, name TEXT NOT NULL, answered INTEGER NOT NULL, total INTEGER NOT NULL, score REAL NOT NULL);" &
-                "CREATE TABLE IF NOT EXISTS history (id INTEGER PRIMARY KEY AUTOINCREMENT, code TEXT NOT NULL, name TEXT NOT NULL, lecturer TEXT NOT NULL, class_name TEXT NOT NULL, submitted TEXT NOT NULL, average REAL NOT NULL, status TEXT NOT NULL);"
+                "CREATE TABLE IF NOT EXISTS history (id INTEGER PRIMARY KEY AUTOINCREMENT, code TEXT NOT NULL, name TEXT NOT NULL, lecturer TEXT NOT NULL, class_name TEXT NOT NULL, submitted TEXT NOT NULL, average REAL NOT NULL, status TEXT NOT NULL);" &
+                "CREATE TABLE IF NOT EXISTS users (id INTEGER PRIMARY KEY AUTOINCREMENT, nim TEXT NOT NULL UNIQUE, name TEXT NOT NULL, program TEXT NOT NULL, password_hash TEXT NOT NULL, password_salt TEXT NOT NULL);"
             command.ExecuteNonQuery()
         End Using
     End Sub
@@ -242,6 +306,7 @@ Public Module EdomStore
                     command.ExecuteNonQuery()
                 End Using
             Next
+            InsertUser(connection, transaction, DefaultNim, DefaultName, DefaultProgram, DefaultPassword)
             transaction.Commit()
         End Using
     End Sub

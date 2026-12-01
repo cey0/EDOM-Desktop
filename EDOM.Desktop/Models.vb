@@ -1,3 +1,19 @@
+Public Class User
+    Public Property Nim As String
+    Public Property Name As String
+    Public Property Program As String
+
+    ''' Inisial untuk avatar, mis. "Nadra Arifin" -> "NA".
+    Public ReadOnly Property Initials As String
+        Get
+            Dim parts = Name.Split(" "c, StringSplitOptions.RemoveEmptyEntries)
+            If parts.Length = 0 Then Return "?"
+            If parts.Length = 1 Then Return parts(0).Substring(0, 1).ToUpperInvariant()
+            Return (parts(0).Substring(0, 1) & parts(parts.Length - 1).Substring(0, 1)).ToUpperInvariant()
+        End Get
+    End Property
+End Class
+
 Public Class Course
     Public Property Code As String
     Public Property Name As String
@@ -51,6 +67,17 @@ End Class
 ''' Data aplikasi yang sedang dipakai layar. Isinya dimuat dari SQLite oleh EdomStore;
 ''' daftar di bawah hanya menjadi data awal saat database pertama kali dibuat.
 Public Module SampleData
+    ''' Mahasiswa yang sedang masuk. Diisi LoginForm setelah autentikasi berhasil.
+    Public Property CurrentUser As User
+
+    Public ReadOnly Property CurrentFirstName As String
+        Get
+            If CurrentUser Is Nothing Then Return "Mahasiswa"
+            Dim parts = CurrentUser.Name.Split(" "c, StringSplitOptions.RemoveEmptyEntries)
+            Return If(parts.Length > 0, parts(0), "Mahasiswa")
+        End Get
+    End Property
+
     Public ReadOnly Courses As New List(Of Course)
     Public ReadOnly Questions As New List(Of AssessmentQuestion)
     Public ReadOnly Aspects As New List(Of AspectInfo)

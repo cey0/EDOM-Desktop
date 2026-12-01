@@ -34,7 +34,6 @@ Public Module EdomStore
                 WriteMeta(connection, "seeded", "1")
             End If
             EnsureDefaultUser(connection)
-            EnsureAnswers(connection)
         End Using
         Reload()
     End Sub
@@ -165,19 +164,6 @@ Public Module EdomStore
         End Using
     End Function
 
-    ''' Database lama (sebelum jawaban disimpan per mata kuliah) disalin dari
-    ''' kolom questions.value supaya tidak ada draf yang hilang.
-    Private Sub EnsureAnswers(connection As SqliteConnection)
-        Using command = connection.CreateCommand()
-            command.CommandText = "SELECT COUNT(*) FROM answers"
-            If Convert.ToInt32(command.ExecuteScalar()) > 0 Then Return
-        End Using
-        Using command = connection.CreateCommand()
-            command.CommandText = "INSERT INTO answers (course_code, number, value) SELECT courses.code, questions.number, questions.value FROM courses CROSS JOIN questions"
-            command.ExecuteNonQuery()
-        End Using
-    End Sub
-
     ''' Database lama (sebelum tabel users ada) tetap mendapat akun demo.
     Private Sub EnsureDefaultUser(connection As SqliteConnection)
         Using command = connection.CreateCommand()
@@ -201,6 +187,30 @@ Public Module EdomStore
             command.Parameters.AddWithValue("$program", program)
             command.Parameters.AddWithValue("$hash", Convert.ToBase64String(hash))
             command.Parameters.AddWithValue("$salt", Convert.ToBase64String(salt))
+            command.ExecuteNonQuery()
+        End Using
+    End Sub
+
+    ''' Mengembalikan data penilaian ke kondisi awal: seluruh riwayat dihapus,
+    ''' semua mata kuliah kembali "Belum dinilai", dan jawaban ke nilai awal.
+    ''' Akun pengguna tidak diubah.
+    Public Sub ResetAssessmentData()
+        Using connection = Open()
+            Using transaction = connection.BeginTransaction()
+                Execute(transaction, "DELETE FROM history")
+                Execute(transaction, "DELETE FROM answers")
+                Execute(transaction, "UPDATE courses SET status = 'Belum dinilai', average = 0")
+                transaction.Commit()
+            End Using
+        End Using
+        SampleData.ActiveCourseCode = Nothing
+        Reload()
+    End Sub
+
+    Private Sub Execute(transaction As SqliteTransaction, sql As String)
+        Using command = transaction.Connection.CreateCommand()
+            command.Transaction = transaction
+            command.CommandText = sql
             command.ExecuteNonQuery()
         End Using
     End Sub

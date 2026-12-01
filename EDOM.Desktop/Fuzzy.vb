@@ -311,9 +311,8 @@ Public Module EdomEvaluation
             End If
         Next
         If answered > 0 Then Return total / answered
-        For Each aspect In SampleData.Aspects
-            If aspect.Code = code Then Return aspect.Score
-        Next
+        ' Belum ada jawaban: kompetensi dianggap paling rendah, bukan nilai contoh,
+        ' supaya form kosong tidak menampilkan skor tinggi.
         Return 1.0
     End Function
 

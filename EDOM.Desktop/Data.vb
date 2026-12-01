@@ -34,6 +34,7 @@ Public Module EdomStore
                 WriteMeta(connection, "seeded", "1")
             End If
             EnsureDefaultUser(connection)
+            EnsureAnswers(connection)
         End Using
         Reload()
     End Sub
@@ -62,14 +63,14 @@ Public Module EdomStore
 
             SampleData.Questions.Clear()
             Using command = connection.CreateCommand()
-                command.CommandText = "SELECT number, aspect, prompt, value FROM questions ORDER BY number"
+                command.CommandText = "SELECT number, aspect, prompt FROM questions ORDER BY number"
                 Using reader = command.ExecuteReader()
                     Do While reader.Read()
                         SampleData.Questions.Add(New AssessmentQuestion With {
                             .Number = reader.GetInt32(0),
                             .Aspect = reader.GetString(1),
                             .Prompt = reader.GetString(2),
-                            .Value = reader.GetInt32(3)
+                            .Value = 0
                         })
                     Loop
                 End Using
@@ -110,6 +111,29 @@ Public Module EdomStore
                 End Using
             End Using
         End Using
+        LoadAnswers()
+    End Sub
+
+    ''' Memuat jawaban mata kuliah yang sedang dipilih ke SampleData.Questions.
+    Public Sub LoadAnswers()
+        Dim course = SampleData.ActiveCourse
+        If course Is Nothing Then Return
+        Dim stored As New Dictionary(Of Integer, Integer)
+        Using connection = Open()
+            Using command = connection.CreateCommand()
+                command.CommandText = "SELECT number, value FROM answers WHERE course_code = $code"
+                command.Parameters.AddWithValue("$code", course.Code)
+                Using reader = command.ExecuteReader()
+                    Do While reader.Read()
+                        stored(reader.GetInt32(0)) = reader.GetInt32(1)
+                    Loop
+                End Using
+            End Using
+        End Using
+        For Each question In SampleData.Questions
+            Dim value As Integer
+            question.Value = If(stored.TryGetValue(question.Number, value), value, 0)
+        Next
     End Sub
 
     ''' Memeriksa NIM dan kata sandi terhadap tabel users.
@@ -141,6 +165,19 @@ Public Module EdomStore
         End Using
     End Function
 
+    ''' Database lama (sebelum jawaban disimpan per mata kuliah) disalin dari
+    ''' kolom questions.value supaya tidak ada draf yang hilang.
+    Private Sub EnsureAnswers(connection As SqliteConnection)
+        Using command = connection.CreateCommand()
+            command.CommandText = "SELECT COUNT(*) FROM answers"
+            If Convert.ToInt32(command.ExecuteScalar()) > 0 Then Return
+        End Using
+        Using command = connection.CreateCommand()
+            command.CommandText = "INSERT INTO answers (course_code, number, value) SELECT courses.code, questions.number, questions.value FROM courses CROSS JOIN questions"
+            command.ExecuteNonQuery()
+        End Using
+    End Sub
+
     ''' Database lama (sebelum tabel users ada) tetap mendapat akun demo.
     Private Sub EnsureDefaultUser(connection As SqliteConnection)
         Using command = connection.CreateCommand()
@@ -170,9 +207,14 @@ Public Module EdomStore
 
     ''' Menyimpan satu jawaban butir agar draf tetap ada setelah aplikasi ditutup.
     Public Sub SaveAnswer(number As Integer, value As Integer)
+        Dim course = SampleData.ActiveCourse
+        If course Is Nothing Then Return
         Using connection = Open()
             Using command = connection.CreateCommand()
-                command.CommandText = "UPDATE questions SET value = $value WHERE number = $number"
+                command.CommandText =
+                    "INSERT INTO answers (course_code, number, value) VALUES ($code, $number, $value) " &
+                    "ON CONFLICT(course_code, number) DO UPDATE SET value = $value"
+                command.Parameters.AddWithValue("$code", course.Code)
                 command.Parameters.AddWithValue("$value", value)
                 command.Parameters.AddWithValue("$number", number)
                 command.ExecuteNonQuery()
@@ -241,7 +283,8 @@ Public Module EdomStore
                 "CREATE TABLE IF NOT EXISTS questions (number INTEGER PRIMARY KEY, aspect TEXT NOT NULL, prompt TEXT NOT NULL, value INTEGER NOT NULL);" &
                 "CREATE TABLE IF NOT EXISTS aspects (code TEXT PRIMARY KEY, name TEXT NOT NULL, answered INTEGER NOT NULL, total INTEGER NOT NULL, score REAL NOT NULL);" &
                 "CREATE TABLE IF NOT EXISTS history (id INTEGER PRIMARY KEY AUTOINCREMENT, code TEXT NOT NULL, name TEXT NOT NULL, lecturer TEXT NOT NULL, class_name TEXT NOT NULL, submitted TEXT NOT NULL, average REAL NOT NULL, status TEXT NOT NULL);" &
-                "CREATE TABLE IF NOT EXISTS users (id INTEGER PRIMARY KEY AUTOINCREMENT, nim TEXT NOT NULL UNIQUE, name TEXT NOT NULL, program TEXT NOT NULL, password_hash TEXT NOT NULL, password_salt TEXT NOT NULL);"
+                "CREATE TABLE IF NOT EXISTS users (id INTEGER PRIMARY KEY AUTOINCREMENT, nim TEXT NOT NULL UNIQUE, name TEXT NOT NULL, program TEXT NOT NULL, password_hash TEXT NOT NULL, password_salt TEXT NOT NULL);" &
+                "CREATE TABLE IF NOT EXISTS answers (course_code TEXT NOT NULL, number INTEGER NOT NULL, value INTEGER NOT NULL, PRIMARY KEY (course_code, number));"
             command.ExecuteNonQuery()
         End Using
     End Sub

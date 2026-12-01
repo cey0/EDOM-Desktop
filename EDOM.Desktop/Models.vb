@@ -84,13 +84,29 @@ Public Module SampleData
     Public ReadOnly Aspects As New List(Of AspectInfo)
     Public ReadOnly History As New List(Of HistoryEntry)
 
-    ''' Mata kuliah yang sedang dinilai.
+    ''' Kode mata kuliah yang sedang dinilai. Kosong berarti pilihan otomatis.
+    Public Property ActiveCourseCode As String
+
+    ''' Mata kuliah yang sedang dinilai: yang dipilih, atau mata kuliah pertama
+    ''' yang belum dinilai.
     Public ReadOnly Property ActiveCourse As Course
         Get
             If Courses.Count = 0 Then Return Nothing
+            If Not String.IsNullOrEmpty(ActiveCourseCode) Then
+                For Each course In Courses
+                    If course.Code = ActiveCourseCode Then Return course
+                Next
+            End If
+            For Each course In Courses
+                If course.Status <> "Selesai" Then Return course
+            Next
             Return Courses(0)
         End Get
     End Property
+
+    Public Sub SelectCourse(code As String)
+        ActiveCourseCode = code
+    End Sub
 
     Public Function CompletedCourses() As Integer
         Dim total = 0

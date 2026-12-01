@@ -262,7 +262,10 @@ Public Class DashboardScreen
             .Margin = New Padding(0)
         }
         AddHandler valueButton.Click, Sub()
-                                          If Not isDone Then _navigate("penilaian")
+                                          If isDone Then Return
+                                          SampleData.SelectCourse(course.Code)
+                                          EdomStore.LoadAnswers()
+                                          _navigate("penilaian")
                                       End Sub
         row.Controls.Add(valueButton, 4, 0)
         Return row

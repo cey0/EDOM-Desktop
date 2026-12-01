@@ -332,6 +332,20 @@ Public Partial Class MainForm
     Public Sub ShowScreen(screen As String)
         _current = screen
 
+        ' Layar penilaian selalu membuka mata kuliah yang belum dinilai.
+        If screen = "penilaian" Then
+            Dim target = SampleData.ActiveCourse
+            If target Is Nothing OrElse target.Status = "Selesai" Then
+                For Each course In SampleData.Courses
+                    If course.Status <> "Selesai" Then
+                        SampleData.SelectCourse(course.Code)
+                        EdomStore.LoadAnswers()
+                        Exit For
+                    End If
+                Next
+            End If
+        End If
+
         For Each entry In _nav
             Dim active = entry.Key = screen
             If screen = "tinjau" OrElse screen = "terkirim" Then active = entry.Key = "penilaian"

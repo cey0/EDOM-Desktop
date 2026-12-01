@@ -18,19 +18,10 @@ Partial Class LoginForm
         '
         ' LoginForm
         '
-        Me.BackColor = Theme.Surface
         Me.ClientSize = New Size(1000, 620)
-        Me.Font = Theme.FontUI
-        Me.FormBorderStyle = FormBorderStyle.FixedSingle
-        Me.MaximizeBox = False
-        Me.MinimizeBox = True
         Me.Name = "LoginForm"
         Me.StartPosition = FormStartPosition.CenterScreen
         Me.Text = "Masuk · EDOM"
-
-        BuildUi()
-        AddHandler Shown, Sub() _nim.InputBox.Focus()
-
         Me.ResumeLayout(False)
     End Sub
 End Class

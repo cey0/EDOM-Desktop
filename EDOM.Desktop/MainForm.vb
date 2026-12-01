@@ -10,6 +10,23 @@ Public Partial Class MainForm
 
     Public Sub New()
         InitializeComponent()
+        BackColor = Theme.Canvas
+        Font = Theme.FontUI
+        DoubleBuffered = True
+        Size = New Size(1340, 860)
+        PrepareDesignTimeData()
+        BuildChrome()
+    End Sub
+
+    ''' Saat form dibuka di designer, isi database dimuat lebih dulu agar
+    ''' pratinjau menampilkan data seperti saat aplikasi berjalan.
+    Private Shared Sub PrepareDesignTimeData()
+        If ComponentModel.LicenseManager.UsageMode <> ComponentModel.LicenseUsageMode.Designtime Then Return
+        Try
+            EdomStore.Initialize()
+        Catch
+            ' Pratinjau desain tetap tampil walau database tidak dapat dibuka.
+        End Try
     End Sub
 
     Private Sub BuildChrome()

@@ -7,6 +7,14 @@ Public Partial Class LoginForm
 
     Public Sub New()
         InitializeComponent()
+        BackColor = Theme.Surface
+        Font = Theme.FontUI
+        FormBorderStyle = FormBorderStyle.FixedSingle
+        MaximizeBox = False
+        MinimizeBox = True
+        ClientSize = New Size(1000, 620)
+        BuildUi()
+        AddHandler Shown, Sub() _nim.InputBox.Focus()
     End Sub
 
     Private Sub BuildUi()

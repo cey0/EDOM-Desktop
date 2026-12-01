@@ -41,6 +41,7 @@ Public Class AspectInfo
 End Class
 
 Public Class HistoryEntry
+    Public Property Id As Integer
     Public Property Code As String
     Public Property Name As String
     Public Property Lecturer As String
@@ -90,6 +91,27 @@ Public Module SampleData
             Return Courses(0)
         End Get
     End Property
+
+    Public Function CompletedCourses() As Integer
+        Dim total = 0
+        For Each course In Courses
+            If course.Status = "Selesai" Then total += 1
+        Next
+        Return total
+    End Function
+
+    Public Function PendingCourses() As Integer
+        Return Math.Max(Courses.Count - CompletedCourses(), 0)
+    End Function
+
+    Public Function HistoryAverage() As Double
+        If History.Count = 0 Then Return 0
+        Dim total = 0.0
+        For Each entry In History
+            total += entry.Average
+        Next
+        Return total / History.Count
+    End Function
 
     Public Function AnsweredCount() As Integer
         Dim total = 0

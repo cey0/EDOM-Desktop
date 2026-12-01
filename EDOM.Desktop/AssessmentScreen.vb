@@ -7,9 +7,11 @@ Public Class AssessmentScreen
     Private ReadOnly _stepChips As New List(Of StepChip)
     Private _questionHost As Panel
     Private _selectedAspect As Integer
+    Private ReadOnly _submitted As Boolean
 
     Public Sub New(navigate As Action(Of String))
         _navigate = navigate
+        _submitted = SampleData.ActiveCourse IsNot Nothing AndAlso SampleData.ActiveCourse.Status = "Selesai"
         BackColor = Theme.Canvas
         Dock = DockStyle.Fill
         Margin = New Padding(0)
@@ -150,7 +152,8 @@ Public Class AssessmentScreen
         footer.ColumnStyles.Add(New ColumnStyle(SizeType.Absolute, 12))
         footer.ColumnStyles.Add(New ColumnStyle(SizeType.Absolute, 138))
         footer.RowStyles.Add(New RowStyle(SizeType.Percent, 100))
-        footer.Controls.Add(Ui.Label("Skala 1 (kurang) sampai 5 (sangat baik)", Theme.FontSmall, Theme.Ink35, ContentAlignment.MiddleLeft), 0, 0)
+        Dim footerText = If(_submitted, "Penilaian sudah dikirim · jawaban terkunci", "Skala 1 (kurang) sampai 5 (sangat baik)")
+        footer.Controls.Add(Ui.Label(footerText, Theme.FontSmall, Theme.Ink35, ContentAlignment.MiddleLeft), 0, 0)
 
         Dim back As New PillButton With {
             .Text = "Kembali",
@@ -165,14 +168,17 @@ Public Class AssessmentScreen
         footer.Controls.Add(back, 1, 0)
 
         Dim review As New PillButton With {
-            .Text = "Tinjau jawaban",
-            .ButtonColor = Theme.Green,
-            .HoverColor = Theme.GreenDeep,
-            .TextColor = Color.White,
+            .Text = If(_submitted, "Sudah dikirim", "Tinjau jawaban"),
+            .ButtonColor = If(_submitted, Theme.Soft, Theme.Green),
+            .HoverColor = If(_submitted, Theme.Soft, Theme.GreenDeep),
+            .TextColor = If(_submitted, Theme.Ink35, Color.White),
             .Dock = DockStyle.Fill,
             .Margin = New Padding(0)
         }
-        AddHandler review.Click, Sub() _navigate("tinjau")
+        AddHandler review.Click, Sub()
+                                     If _submitted Then Return
+                                     _navigate("tinjau")
+                                 End Sub
         footer.Controls.Add(review, 3, 0)
         stack.Controls.Add(footer, 0, 4)
 
@@ -374,7 +380,7 @@ Public Class AssessmentScreen
         list.RowStyles.Add(New RowStyle(SizeType.Percent, 100))
         For i = 0 To items.Count - 1
             Dim item = items(i)
-            Dim questionRow As New QuestionRow(item) With {.Dock = DockStyle.Fill}
+            Dim questionRow As New QuestionRow(item) With {.Dock = DockStyle.Fill, .Enabled = Not _submitted}
             AddHandler questionRow.RatingChanged, Sub()
                                                       EdomStore.SaveAnswer(item.Number, item.Value)
                                                       RefreshSummary()

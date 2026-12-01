@@ -100,7 +100,7 @@ Public Class SubmittedScreen
         stack.Controls.Add(badgeHost, 0, 0)
         stack.Controls.Add(Ui.Label("Penilaian berhasil dikirim", Theme.FontH2, Theme.Green, ContentAlignment.MiddleCenter), 0, 1)
         stack.Controls.Add(Ui.Label("Terima kasih, " & SampleData.CurrentFirstName & ". Masukan Anda membantu meningkatkan mutu perkuliahan.", Theme.FontSmall, Theme.Ink70, ContentAlignment.TopCenter), 0, 2)
-        stack.Controls.Add(Ui.Label("EDOM-2026-1148", Theme.FontSmall, Theme.Ink35, ContentAlignment.TopCenter), 0, 3)
+        stack.Controls.Add(Ui.Label(ReceiptNumber(), Theme.FontSmall, Theme.Ink35, ContentAlignment.TopCenter), 0, 3)
         band.Controls.Add(stack)
         Return band
     End Function
@@ -125,14 +125,20 @@ Public Class SubmittedScreen
         body.RowStyles.Add(New RowStyle(SizeType.Absolute, 58))
 
         Dim fuzzy = EdomEvaluation.Current()
-        body.Controls.Add(Ui.Label("Pemrograman Web", Theme.FontH3, Theme.Ink, ContentAlignment.BottomLeft), 0, 0)
-        body.Controls.Add(Ui.Label("Dr. Ir. Sri Lestari, M.T. · Kelas A · 3 SKS", Theme.FontSmall, Theme.Ink50, ContentAlignment.TopLeft), 0, 1)
+        Dim course = SampleData.ActiveCourse
+        Dim last = If(SampleData.History.Count > 0, SampleData.History(0), Nothing)
+        Dim courseName = If(course Is Nothing, "—", course.Name)
+        Dim courseMeta = If(course Is Nothing, "", course.Lecturer & " · Kelas " & course.ClassName & " · " & course.Credits & " SKS")
+        Dim courseCode = If(course Is Nothing, "—", course.Code & " · Kelas " & course.ClassName & " · " & course.Credits & " SKS")
+        Dim submittedAt = If(last Is Nothing, "—", last.Submitted)
+        body.Controls.Add(Ui.Label(courseName, Theme.FontH3, Theme.Ink, ContentAlignment.BottomLeft), 0, 0)
+        body.Controls.Add(Ui.Label(courseMeta, Theme.FontSmall, Theme.Ink50, ContentAlignment.TopLeft), 0, 1)
         body.Controls.Add(Ui.Line(Theme.LineSoft), 0, 2)
-        body.Controls.Add(DetailRow("Dosen pengampu", "Dr. Ir. Sri Lestari, M.T."), 0, 3)
-        body.Controls.Add(DetailRow("Kode mata kuliah", "TI4201 · Kelas A · 3 SKS"), 0, 4)
-        body.Controls.Add(DetailRow("Waktu pengiriman", "11 November 2026 · 14.32"), 0, 5)
+        body.Controls.Add(DetailRow("Dosen pengampu", If(course Is Nothing, "—", course.Lecturer)), 0, 3)
+        body.Controls.Add(DetailRow("Kode mata kuliah", courseCode), 0, 4)
+        body.Controls.Add(DetailRow("Waktu pengiriman", submittedAt), 0, 5)
         body.Controls.Add(DetailRow("Skor EDOM", fuzzy.Score.ToString("0.0") & " / 100 · " & fuzzy.Predikat), 0, 6)
-        body.Controls.Add(DetailRow("Nomor penilaian", "EDOM-2026-1148"), 0, 7)
+        body.Controls.Add(DetailRow("Nomor penilaian", ReceiptNumber()), 0, 7)
         body.Controls.Add(DetailRow("Status", "Terkirim · anonim"), 0, 8)
 
         Dim note As New Panel With {
@@ -352,7 +358,8 @@ Public Class SubmittedScreen
         header.ColumnStyles.Add(New ColumnStyle(SizeType.Absolute, 62))
         header.RowStyles.Add(New RowStyle(SizeType.Percent, 100))
         header.Controls.Add(Ui.Label("Ringkasan semester", Theme.FontUISemi, Theme.Ink, ContentAlignment.MiddleLeft), 0, 0)
-        header.Controls.Add(Ui.Label("73%", Theme.FontSmall, Theme.Green, ContentAlignment.MiddleRight), 1, 0)
+        Dim semesterPercent = CInt(Math.Round(SampleData.CompletedCourses() * 100.0 / Math.Max(SampleData.Courses.Count, 1)))
+        header.Controls.Add(Ui.Label(semesterPercent & "%", Theme.FontSmall, Theme.Green, ContentAlignment.MiddleRight), 1, 0)
         stack.Controls.Add(header, 0, 0)
 
         Dim valueRow As New TableLayoutPanel With {
@@ -365,14 +372,16 @@ Public Class SubmittedScreen
         valueRow.ColumnStyles.Add(New ColumnStyle(SizeType.Absolute, 106))
         valueRow.ColumnStyles.Add(New ColumnStyle(SizeType.Percent, 100))
         valueRow.RowStyles.Add(New RowStyle(SizeType.Percent, 100))
-        valueRow.Controls.Add(Ui.Label("8 / 11", Theme.FontValue, Theme.Ink, ContentAlignment.MiddleLeft), 0, 0)
+        valueRow.Controls.Add(Ui.Label(SampleData.CompletedCourses() & " / " & SampleData.Courses.Count, Theme.FontValue, Theme.Ink, ContentAlignment.MiddleLeft), 0, 0)
         valueRow.Controls.Add(Ui.Label("mata kuliah" & Environment.NewLine & "selesai dinilai", Theme.FontSmall, Theme.Ink50, ContentAlignment.MiddleLeft), 1, 0)
         stack.Controls.Add(valueRow, 0, 1)
-        stack.Controls.Add(New ProgressLine With {.Dock = DockStyle.Fill, .Margin = New Padding(0, 6, 0, 4), .Value = 8.0 / 11.0}, 0, 2)
-        stack.Controls.Add(SemesterLine("Selesai", "8 mata kuliah"), 0, 3)
-        stack.Controls.Add(SemesterLine("Menunggu", "3 mata kuliah"), 0, 4)
-        stack.Controls.Add(SemesterLine("Rata-rata", "4.5 dari 5.0"), 0, 5)
-        stack.Controls.Add(SemesterLine("Terakhir dinilai", "11 Nov 2026"), 0, 6)
+        Dim semesterProgress = SampleData.CompletedCourses() / Math.Max(SampleData.Courses.Count, 1)
+        stack.Controls.Add(New ProgressLine With {.Dock = DockStyle.Fill, .Margin = New Padding(0, 6, 0, 4), .Value = semesterProgress}, 0, 2)
+        stack.Controls.Add(SemesterLine("Selesai", SampleData.CompletedCourses() & " mata kuliah"), 0, 3)
+        stack.Controls.Add(SemesterLine("Menunggu", SampleData.PendingCourses() & " mata kuliah"), 0, 4)
+        stack.Controls.Add(SemesterLine("Rata-rata", SampleData.HistoryAverage().ToString("0.0") & " dari 5.0"), 0, 5)
+        Dim lastAssessed = If(SampleData.History.Count > 0, SampleData.History(0).Submitted, "—")
+        stack.Controls.Add(SemesterLine("Terakhir dinilai", lastAssessed), 0, 6)
         stack.Controls.Add(SemesterLine("Target selesai", "20 Des 2026"), 0, 7)
 
         Dim footer As New Panel With {
@@ -386,6 +395,12 @@ Public Class SubmittedScreen
 
         card.Controls.Add(stack)
         Return card
+    End Function
+
+    ''' Nomor tanda terima mengikuti id penilaian terakhir di database.
+    Private Function ReceiptNumber() As String
+        If SampleData.History.Count = 0 Then Return "—"
+        Return "EDOM-" & DateTime.Now.Year & "-" & SampleData.History(0).Id.ToString("0000")
     End Function
 
     Private Function SemesterLine(labelText As String, valueText As String) As Control

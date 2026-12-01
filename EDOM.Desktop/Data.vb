@@ -93,17 +93,18 @@ Public Module EdomStore
 
             SampleData.History.Clear()
             Using command = connection.CreateCommand()
-                command.CommandText = "SELECT code, name, lecturer, class_name, submitted, average, status FROM history ORDER BY id DESC"
+                command.CommandText = "SELECT id, code, name, lecturer, class_name, submitted, average, status FROM history ORDER BY id DESC"
                 Using reader = command.ExecuteReader()
                     Do While reader.Read()
                         SampleData.History.Add(New HistoryEntry With {
-                            .Code = reader.GetString(0),
-                            .Name = reader.GetString(1),
-                            .Lecturer = reader.GetString(2),
-                            .ClassName = reader.GetString(3),
-                            .Submitted = reader.GetString(4),
-                            .Average = reader.GetDouble(5),
-                            .Status = reader.GetString(6)
+                            .Id = reader.GetInt32(0),
+                            .Code = reader.GetString(1),
+                            .Name = reader.GetString(2),
+                            .Lecturer = reader.GetString(3),
+                            .ClassName = reader.GetString(4),
+                            .Submitted = reader.GetString(5),
+                            .Average = reader.GetDouble(6),
+                            .Status = reader.GetString(7)
                         })
                     Loop
                 End Using
@@ -180,10 +181,12 @@ Public Module EdomStore
     End Sub
 
     ''' Menyimpan penilaian yang dikirim ke riwayat dan menandai mata kuliah selesai.
-    Public Sub SubmitAssessment()
+    ''' Mengembalikan False bila mata kuliah ini sudah pernah dinilai.
+    Public Function SubmitAssessment() As Boolean
         Dim course = SampleData.ActiveCourse
-        If course Is Nothing Then Return
-        If SampleData.AnsweredCount() = 0 Then Return
+        If course Is Nothing Then Return False
+        If course.Status = "Selesai" Then Return False
+        If SampleData.AnsweredCount() = 0 Then Return False
 
         Dim average = SampleData.AnswerAverage()
         Using connection = Open()
@@ -213,7 +216,8 @@ Public Module EdomStore
             End Using
         End Using
         Reload()
-    End Sub
+        Return True
+    End Function
 
     ''' "01 Des 2026" - bulan mengikuti penulisan data riwayat yang sudah ada.
     Public Function FormatDate(value As DateTime) As String

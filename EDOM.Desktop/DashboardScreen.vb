@@ -205,7 +205,7 @@ Public Class DashboardScreen
         row.ColumnStyles.Add(New ColumnStyle(SizeType.Percent, 100))
         row.ColumnStyles.Add(New ColumnStyle(SizeType.Absolute, 108))
         row.ColumnStyles.Add(New ColumnStyle(SizeType.Absolute, 108))
-        row.ColumnStyles.Add(New ColumnStyle(SizeType.Absolute, 70))
+        row.ColumnStyles.Add(New ColumnStyle(SizeType.Absolute, 128))
         row.RowStyles.Add(New RowStyle(SizeType.Percent, 100))
 
         Dim badge As New RoundedPanel With {
@@ -249,18 +249,21 @@ Public Class DashboardScreen
 
         row.Controls.Add(StatusChip(course.Status), 3, 0)
 
+        Dim isDone = course.Status = "Selesai"
         Dim valueButton As New PillButton With {
-            .Text = "Nilai",
-            .ButtonColor = Theme.GreenSoft,
-            .HoverColor = Theme.Green,
-            .TextColor = Theme.Green,
-            .BorderColor = Theme.Green,
-            .Width = 62,
+            .Text = If(isDone, "Sudah dinilai", "Nilai"),
+            .ButtonColor = If(isDone, Theme.Soft, Theme.GreenSoft),
+            .HoverColor = If(isDone, Theme.Soft, Theme.Green),
+            .TextColor = If(isDone, Theme.Ink35, Theme.Green),
+            .BorderColor = If(isDone, Theme.Line, Theme.Green),
+            .Width = 120,
             .Height = 30,
             .Anchor = AnchorStyles.Right,
             .Margin = New Padding(0)
         }
-        AddHandler valueButton.Click, Sub() _navigate("penilaian")
+        AddHandler valueButton.Click, Sub()
+                                          If Not isDone Then _navigate("penilaian")
+                                      End Sub
         row.Controls.Add(valueButton, 4, 0)
         Return row
     End Function

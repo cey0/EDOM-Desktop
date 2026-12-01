@@ -316,14 +316,28 @@ Public Class ReviewScreen
             .Dock = DockStyle.Fill,
             .Margin = New Padding(0)
         }
+        Dim alreadySubmitted = SampleData.ActiveCourse IsNot Nothing AndAlso SampleData.ActiveCourse.Status = "Selesai"
+        If alreadySubmitted Then
+            submit.Text = "Sudah dikirim"
+            submit.ButtonColor = Theme.Soft
+            submit.HoverColor = Theme.Soft
+            submit.TextColor = Theme.Ink35
+        End If
+
         AddHandler submit.Click, Sub()
+                                     If alreadySubmitted Then Return
                                      Dim result = MessageBox.Show(Me,
                                          "Kirim penilaian untuk Pemrograman Web?" & Environment.NewLine &
                                          "Setelah dikirim, jawaban tidak dapat diubah.",
                                          "Konfirmasi pengiriman", MessageBoxButtons.YesNo, MessageBoxIcon.Question)
                                      If result = DialogResult.Yes Then
-                                         EdomStore.SubmitAssessment()
-                                         _navigate("terkirim")
+                                         If EdomStore.SubmitAssessment() Then
+                                             _navigate("terkirim")
+                                         Else
+                                             MessageBox.Show(Me,
+                                                 "Penilaian untuk mata kuliah ini sudah dikirim dan tidak dapat dikirim ulang.",
+                                                 "Tidak dapat mengirim", MessageBoxButtons.OK, MessageBoxIcon.Information)
+                                         End If
                                      End If
                                  End Sub
         stack.Controls.Add(submit, 0, 6)

@@ -1,0 +1,267 @@
+Imports System.Globalization
+Imports System.IO
+Imports Microsoft.Data.Sqlite
+
+''' Penyimpanan lokal EDOM. Seluruh data (mata kuliah, butir, jawaban, riwayat)
+''' disimpan di satu file SQLite: %LOCALAPPDATA%\EDOM\edom.db
+Public Module EdomStore
+    Private _databasePath As String = ""
+    Private ReadOnly MonthNames As String() = {"Jan", "Feb", "Mar", "Apr", "Mei", "Jun", "Jul", "Agu", "Sep", "Okt", "Nov", "Des"}
+
+    Public ReadOnly Property DatabasePath As String
+        Get
+            If _databasePath.Length = 0 Then
+                _databasePath = Path.Combine(
+                    Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+                    "EDOM", "edom.db")
+            End If
+            Return _databasePath
+        End Get
+    End Property
+
+    ''' Membuat skema, mengisi data awal sekali saja, lalu memuat isinya ke SampleData.
+    Public Sub Initialize()
+        Using connection = Open()
+            CreateSchema(connection)
+            If ReadMeta(connection, "seeded") <> "1" Then
+                Seed(connection)
+                WriteMeta(connection, "seeded", "1")
+            End If
+        End Using
+        Reload()
+    End Sub
+
+    ''' Memuat ulang seluruh data dari database ke daftar di SampleData.
+    Public Sub Reload()
+        Using connection = Open()
+            SampleData.Courses.Clear()
+            Using command = connection.CreateCommand()
+                command.CommandText = "SELECT code, name, lecturer, class_name, schedule, credits, status, average FROM courses ORDER BY id"
+                Using reader = command.ExecuteReader()
+                    Do While reader.Read()
+                        SampleData.Courses.Add(New Course With {
+                            .Code = reader.GetString(0),
+                            .Name = reader.GetString(1),
+                            .Lecturer = reader.GetString(2),
+                            .ClassName = reader.GetString(3),
+                            .Schedule = reader.GetString(4),
+                            .Credits = reader.GetInt32(5),
+                            .Status = reader.GetString(6),
+                            .Average = reader.GetDouble(7)
+                        })
+                    Loop
+                End Using
+            End Using
+
+            SampleData.Questions.Clear()
+            Using command = connection.CreateCommand()
+                command.CommandText = "SELECT number, aspect, prompt, value FROM questions ORDER BY number"
+                Using reader = command.ExecuteReader()
+                    Do While reader.Read()
+                        SampleData.Questions.Add(New AssessmentQuestion With {
+                            .Number = reader.GetInt32(0),
+                            .Aspect = reader.GetString(1),
+                            .Prompt = reader.GetString(2),
+                            .Value = reader.GetInt32(3)
+                        })
+                    Loop
+                End Using
+            End Using
+
+            SampleData.Aspects.Clear()
+            Using command = connection.CreateCommand()
+                command.CommandText = "SELECT code, name, answered, total, score FROM aspects ORDER BY code"
+                Using reader = command.ExecuteReader()
+                    Do While reader.Read()
+                        SampleData.Aspects.Add(New AspectInfo With {
+                            .Code = reader.GetString(0),
+                            .Name = reader.GetString(1),
+                            .Answered = reader.GetInt32(2),
+                            .Total = reader.GetInt32(3),
+                            .Score = reader.GetDouble(4)
+                        })
+                    Loop
+                End Using
+            End Using
+
+            SampleData.History.Clear()
+            Using command = connection.CreateCommand()
+                command.CommandText = "SELECT code, name, lecturer, class_name, submitted, average, status FROM history ORDER BY id DESC"
+                Using reader = command.ExecuteReader()
+                    Do While reader.Read()
+                        SampleData.History.Add(New HistoryEntry With {
+                            .Code = reader.GetString(0),
+                            .Name = reader.GetString(1),
+                            .Lecturer = reader.GetString(2),
+                            .ClassName = reader.GetString(3),
+                            .Submitted = reader.GetString(4),
+                            .Average = reader.GetDouble(5),
+                            .Status = reader.GetString(6)
+                        })
+                    Loop
+                End Using
+            End Using
+        End Using
+    End Sub
+
+    ''' Menyimpan satu jawaban butir agar draf tetap ada setelah aplikasi ditutup.
+    Public Sub SaveAnswer(number As Integer, value As Integer)
+        Using connection = Open()
+            Using command = connection.CreateCommand()
+                command.CommandText = "UPDATE questions SET value = $value WHERE number = $number"
+                command.Parameters.AddWithValue("$value", value)
+                command.Parameters.AddWithValue("$number", number)
+                command.ExecuteNonQuery()
+            End Using
+        End Using
+    End Sub
+
+    ''' Menyimpan penilaian yang dikirim ke riwayat dan menandai mata kuliah selesai.
+    Public Sub SubmitAssessment()
+        Dim course = SampleData.ActiveCourse
+        If course Is Nothing Then Return
+        If SampleData.AnsweredCount() = 0 Then Return
+
+        Dim average = SampleData.AnswerAverage()
+        Using connection = Open()
+            Using transaction = connection.BeginTransaction()
+                Using command = connection.CreateCommand()
+                    command.Transaction = transaction
+                    command.CommandText =
+                        "INSERT INTO history (code, name, lecturer, class_name, submitted, average, status) " &
+                        "VALUES ($code, $name, $lecturer, $class, $submitted, $average, 'Selesai')"
+                    command.Parameters.AddWithValue("$code", course.Code)
+                    command.Parameters.AddWithValue("$name", course.Name)
+                    command.Parameters.AddWithValue("$lecturer", course.Lecturer)
+                    command.Parameters.AddWithValue("$class", course.ClassName)
+                    command.Parameters.AddWithValue("$submitted", FormatDate(DateTime.Now))
+                    command.Parameters.AddWithValue("$average", average)
+                    command.ExecuteNonQuery()
+                End Using
+
+                Using command = connection.CreateCommand()
+                    command.Transaction = transaction
+                    command.CommandText = "UPDATE courses SET status = 'Selesai', average = $average WHERE code = $code"
+                    command.Parameters.AddWithValue("$average", average)
+                    command.Parameters.AddWithValue("$code", course.Code)
+                    command.ExecuteNonQuery()
+                End Using
+                transaction.Commit()
+            End Using
+        End Using
+        Reload()
+    End Sub
+
+    ''' "01 Des 2026" - bulan mengikuti penulisan data riwayat yang sudah ada.
+    Public Function FormatDate(value As DateTime) As String
+        Return value.ToString("dd", CultureInfo.InvariantCulture) & " " & MonthNames(value.Month - 1) & " " &
+               value.ToString("yyyy", CultureInfo.InvariantCulture)
+    End Function
+
+    Private Function Open() As SqliteConnection
+        Dim folder = Path.GetDirectoryName(DatabasePath)
+        If Not String.IsNullOrEmpty(folder) Then Directory.CreateDirectory(folder)
+        Dim connection As New SqliteConnection("Data Source=" & DatabasePath)
+        connection.Open()
+        Return connection
+    End Function
+
+    Private Sub CreateSchema(connection As SqliteConnection)
+        Using command = connection.CreateCommand()
+            command.CommandText =
+                "CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value TEXT);" &
+                "CREATE TABLE IF NOT EXISTS courses (id INTEGER PRIMARY KEY AUTOINCREMENT, code TEXT NOT NULL UNIQUE, name TEXT NOT NULL, lecturer TEXT NOT NULL, class_name TEXT NOT NULL, schedule TEXT NOT NULL, credits INTEGER NOT NULL, status TEXT NOT NULL, average REAL NOT NULL);" &
+                "CREATE TABLE IF NOT EXISTS questions (number INTEGER PRIMARY KEY, aspect TEXT NOT NULL, prompt TEXT NOT NULL, value INTEGER NOT NULL);" &
+                "CREATE TABLE IF NOT EXISTS aspects (code TEXT PRIMARY KEY, name TEXT NOT NULL, answered INTEGER NOT NULL, total INTEGER NOT NULL, score REAL NOT NULL);" &
+                "CREATE TABLE IF NOT EXISTS history (id INTEGER PRIMARY KEY AUTOINCREMENT, code TEXT NOT NULL, name TEXT NOT NULL, lecturer TEXT NOT NULL, class_name TEXT NOT NULL, submitted TEXT NOT NULL, average REAL NOT NULL, status TEXT NOT NULL);"
+            command.ExecuteNonQuery()
+        End Using
+    End Sub
+
+    Private Sub Seed(connection As SqliteConnection)
+        Using transaction = connection.BeginTransaction()
+            For Each course In SampleData.SeedCourses()
+                Using command = connection.CreateCommand()
+                    command.Transaction = transaction
+                    command.CommandText =
+                        "INSERT INTO courses (code, name, lecturer, class_name, schedule, credits, status, average) " &
+                        "VALUES ($code, $name, $lecturer, $class, $schedule, $credits, $status, $average)"
+                    command.Parameters.AddWithValue("$code", course.Code)
+                    command.Parameters.AddWithValue("$name", course.Name)
+                    command.Parameters.AddWithValue("$lecturer", course.Lecturer)
+                    command.Parameters.AddWithValue("$class", course.ClassName)
+                    command.Parameters.AddWithValue("$schedule", course.Schedule)
+                    command.Parameters.AddWithValue("$credits", course.Credits)
+                    command.Parameters.AddWithValue("$status", course.Status)
+                    command.Parameters.AddWithValue("$average", course.Average)
+                    command.ExecuteNonQuery()
+                End Using
+            Next
+
+            For Each question In SampleData.SeedQuestions()
+                Using command = connection.CreateCommand()
+                    command.Transaction = transaction
+                    command.CommandText = "INSERT INTO questions (number, aspect, prompt, value) VALUES ($number, $aspect, $prompt, $value)"
+                    command.Parameters.AddWithValue("$number", question.Number)
+                    command.Parameters.AddWithValue("$aspect", question.Aspect)
+                    command.Parameters.AddWithValue("$prompt", question.Prompt)
+                    command.Parameters.AddWithValue("$value", question.Value)
+                    command.ExecuteNonQuery()
+                End Using
+            Next
+
+            For Each aspect In SampleData.SeedAspects()
+                Using command = connection.CreateCommand()
+                    command.Transaction = transaction
+                    command.CommandText = "INSERT INTO aspects (code, name, answered, total, score) VALUES ($code, $name, $answered, $total, $score)"
+                    command.Parameters.AddWithValue("$code", aspect.Code)
+                    command.Parameters.AddWithValue("$name", aspect.Name)
+                    command.Parameters.AddWithValue("$answered", aspect.Answered)
+                    command.Parameters.AddWithValue("$total", aspect.Total)
+                    command.Parameters.AddWithValue("$score", aspect.Score)
+                    command.ExecuteNonQuery()
+                End Using
+            Next
+
+            ' Riwayat awal diurutkan dari yang terlama supaya tampilan terbaru di atas.
+            Dim seedHistory = SampleData.SeedHistory()
+            For i = seedHistory.Count - 1 To 0 Step -1
+                Dim entry = seedHistory(i)
+                Using command = connection.CreateCommand()
+                    command.Transaction = transaction
+                    command.CommandText =
+                        "INSERT INTO history (code, name, lecturer, class_name, submitted, average, status) " &
+                        "VALUES ($code, $name, $lecturer, $class, $submitted, $average, $status)"
+                    command.Parameters.AddWithValue("$code", entry.Code)
+                    command.Parameters.AddWithValue("$name", entry.Name)
+                    command.Parameters.AddWithValue("$lecturer", entry.Lecturer)
+                    command.Parameters.AddWithValue("$class", entry.ClassName)
+                    command.Parameters.AddWithValue("$submitted", entry.Submitted)
+                    command.Parameters.AddWithValue("$average", entry.Average)
+                    command.Parameters.AddWithValue("$status", entry.Status)
+                    command.ExecuteNonQuery()
+                End Using
+            Next
+            transaction.Commit()
+        End Using
+    End Sub
+
+    Private Function ReadMeta(connection As SqliteConnection, key As String) As String
+        Using command = connection.CreateCommand()
+            command.CommandText = "SELECT value FROM meta WHERE key = $key"
+            command.Parameters.AddWithValue("$key", key)
+            Dim result As Object = command.ExecuteScalar()
+            If result Is Nothing Then Return ""
+            Return Convert.ToString(result)
+        End Using
+    End Function
+
+    Private Sub WriteMeta(connection As SqliteConnection, key As String, value As String)
+        Using command = connection.CreateCommand()
+            command.CommandText = "INSERT INTO meta (key, value) VALUES ($key, $value) ON CONFLICT(key) DO UPDATE SET value = $value"
+            command.Parameters.AddWithValue("$key", key)
+            command.Parameters.AddWithValue("$value", value)
+            command.ExecuteNonQuery()
+        End Using
+    End Sub
+End Module

@@ -1,0 +1,161 @@
+Public Class Course
+    Public Property Code As String
+    Public Property Name As String
+    Public Property Lecturer As String
+    Public Property ClassName As String
+    Public Property Schedule As String
+    Public Property Credits As Integer
+    Public Property Status As String
+    Public Property Average As Double
+End Class
+
+Public Class AssessmentQuestion
+    Public Property Number As Integer
+    Public Property Aspect As String
+    Public Property Prompt As String
+    Public Property Value As Integer
+End Class
+
+Public Class AspectInfo
+    Public Property Code As String
+    Public Property Name As String
+    Public Property Answered As Integer
+    Public Property Total As Integer
+    Public Property Score As Double
+End Class
+
+Public Class HistoryEntry
+    Public Property Code As String
+    Public Property Name As String
+    Public Property Lecturer As String
+    Public Property ClassName As String
+    Public Property Submitted As String
+    Public Property Average As Double
+    Public Property Status As String
+
+    ''' Skor EDOM 0 - 100. Riwayat hanya menyimpan satu rata-rata per mata kuliah,
+    ''' sehingga keempat kompetensi diperlakukan setara dengan rata-rata tersebut.
+    Public ReadOnly Property Score As Double
+        Get
+            Return FuzzyMamdani.Evaluate(Average, Average, Average, Average).Score
+        End Get
+    End Property
+
+    Public ReadOnly Property Predikat As String
+        Get
+            Return FuzzyMamdani.Predikat(Score)
+        End Get
+    End Property
+End Class
+
+''' Data aplikasi yang sedang dipakai layar. Isinya dimuat dari SQLite oleh EdomStore;
+''' daftar di bawah hanya menjadi data awal saat database pertama kali dibuat.
+Public Module SampleData
+    Public ReadOnly Courses As New List(Of Course)
+    Public ReadOnly Questions As New List(Of AssessmentQuestion)
+    Public ReadOnly Aspects As New List(Of AspectInfo)
+    Public ReadOnly History As New List(Of HistoryEntry)
+
+    ''' Mata kuliah yang sedang dinilai.
+    Public ReadOnly Property ActiveCourse As Course
+        Get
+            If Courses.Count = 0 Then Return Nothing
+            Return Courses(0)
+        End Get
+    End Property
+
+    Public Function AnsweredCount() As Integer
+        Dim total = 0
+        For Each question In Questions
+            If question.Value > 0 Then total += 1
+        Next
+        Return total
+    End Function
+
+    ''' Rata-rata seluruh butir yang sudah dijawab (skala 1-5).
+    Public Function AnswerAverage() As Double
+        Dim total = 0.0
+        Dim count = 0
+        For Each question In Questions
+            If question.Value > 0 Then
+                total += question.Value
+                count += 1
+            End If
+        Next
+        If count = 0 Then Return 0
+        Return total / count
+    End Function
+
+    Friend Function SeedCourses() As List(Of Course)
+        Return New List(Of Course) From {
+            New Course With {
+                .Code = "TI4201", .Name = "Pemrograman Web",
+                .Lecturer = "Dr. Ir. Sri Lestari, M.T.", .ClassName = "A",
+                .Schedule = "Senin 08.00", .Credits = 3, .Status = "Belum dinilai", .Average = 0
+            },
+            New Course With {
+                .Code = "TI4210", .Name = "Basis Data Lanjut",
+                .Lecturer = "Ahmad Fauzi, S.Kom., M.Kom.", .ClassName = "B",
+                .Schedule = "Selasa 10.00", .Credits = 3, .Status = "Belum dinilai", .Average = 0
+            },
+            New Course With {
+                .Code = "TI4222", .Name = "Interaksi Manusia & Komputer",
+                .Lecturer = "Rina Kusuma, M.Ds.", .ClassName = "A",
+                .Schedule = "Rabu 13.00", .Credits = 2, .Status = "Belum dinilai", .Average = 0
+            }
+        }
+    End Function
+
+    ' 27 butir EDOM: Pedagogik 9, Profesional 8, Kepribadian 6, Sosial 4.
+    Friend Function SeedQuestions() As List(Of AssessmentQuestion)
+        Return New List(Of AssessmentQuestion) From {
+            New AssessmentQuestion With {.Number = 1, .Aspect = "A", .Prompt = "Kesiapan memberikan kuliah dan/atau praktik/praktikum", .Value = 4},
+            New AssessmentQuestion With {.Number = 2, .Aspect = "A", .Prompt = "Keteraturan dan ketertiban penyelenggaraan perkuliahan", .Value = 4},
+            New AssessmentQuestion With {.Number = 3, .Aspect = "A", .Prompt = "Kemampuan menghidupkan suasana kelas", .Value = 3},
+            New AssessmentQuestion With {.Number = 4, .Aspect = "A", .Prompt = "Kejelasan penyampaian materi dan jawaban terhadap pertanyaan di kelas", .Value = 4},
+            New AssessmentQuestion With {.Number = 5, .Aspect = "A", .Prompt = "Pemanfaatan media dan teknologi pembelajaran", .Value = 3},
+            New AssessmentQuestion With {.Number = 6, .Aspect = "A", .Prompt = "Keanekaragaman cara pengukuran/penilaian hasil belajar", .Value = 4},
+            New AssessmentQuestion With {.Number = 7, .Aspect = "A", .Prompt = "Pemberian umpan balik terhadap tugas/penilaian", .Value = 4},
+            New AssessmentQuestion With {.Number = 8, .Aspect = "A", .Prompt = "Kesesuaian materi ujian dan/atau tugas dengan tujuan mata kuliah", .Value = 3},
+            New AssessmentQuestion With {.Number = 9, .Aspect = "A", .Prompt = "Kesesuaian nilai yang diberikan dengan hasil belajar", .Value = 4},
+            New AssessmentQuestion With {.Number = 10, .Aspect = "B", .Prompt = "Penguasaan materi mata kuliah yang diampu", .Value = 4},
+            New AssessmentQuestion With {.Number = 11, .Aspect = "B", .Prompt = "Kemampuan menjelaskan konsep secara sistematis dan runtut", .Value = 4},
+            New AssessmentQuestion With {.Number = 12, .Aspect = "B", .Prompt = "Kemampuan mengaitkan materi dengan perkembangan ilmu terkini", .Value = 4},
+            New AssessmentQuestion With {.Number = 13, .Aspect = "B", .Prompt = "Penggunaan contoh dan kasus nyata dalam perkuliahan", .Value = 5},
+            New AssessmentQuestion With {.Number = 14, .Aspect = "B", .Prompt = "Ketepatan dan kejelasan dalam menjawab pertanyaan mahasiswa", .Value = 4},
+            New AssessmentQuestion With {.Number = 15, .Aspect = "B", .Prompt = "Kesesuaian materi kuliah dengan silabus/RPS", .Value = 4},
+            New AssessmentQuestion With {.Number = 16, .Aspect = "B", .Prompt = "Pemberian tugas yang mendukung pemahaman materi", .Value = 4},
+            New AssessmentQuestion With {.Number = 17, .Aspect = "B", .Prompt = "Kemampuan membimbing mahasiswa memahami materi", .Value = 4},
+            New AssessmentQuestion With {.Number = 18, .Aspect = "C", .Prompt = "Keteladanan dalam bersikap dan berperilaku", .Value = 4},
+            New AssessmentQuestion With {.Number = 19, .Aspect = "C", .Prompt = "Kedisiplinan hadir dan mengakhiri perkuliahan tepat waktu", .Value = 4},
+            New AssessmentQuestion With {.Number = 20, .Aspect = "C", .Prompt = "Kesabaran dan keramahan dalam menghadapi mahasiswa", .Value = 4},
+            New AssessmentQuestion With {.Number = 21, .Aspect = "C", .Prompt = "Keadilan dalam memberi perlakuan dan penilaian", .Value = 3},
+            New AssessmentQuestion With {.Number = 22, .Aspect = "C", .Prompt = "Keterbukaan terhadap kritik dan saran mahasiswa", .Value = 4},
+            New AssessmentQuestion With {.Number = 23, .Aspect = "C", .Prompt = "Konsistensi antara ucapan dan tindakan", .Value = 4},
+            New AssessmentQuestion With {.Number = 24, .Aspect = "D", .Prompt = "Kemampuan berkomunikasi dengan baik dan mudah dipahami", .Value = 4},
+            New AssessmentQuestion With {.Number = 25, .Aspect = "D", .Prompt = "Sikap menghargai pendapat mahasiswa", .Value = 4},
+            New AssessmentQuestion With {.Number = 26, .Aspect = "D", .Prompt = "Kerja sama dengan mahasiswa dalam kegiatan pembelajaran", .Value = 4},
+            New AssessmentQuestion With {.Number = 27, .Aspect = "D", .Prompt = "Kepedulian terhadap kesulitan belajar mahasiswa", .Value = 4}
+        }
+    End Function
+
+    Friend Function SeedAspects() As List(Of AspectInfo)
+        Return New List(Of AspectInfo) From {
+            New AspectInfo With {.Code = "A", .Name = "Pedagogik", .Answered = 9, .Total = 9, .Score = 4.6},
+            New AspectInfo With {.Code = "B", .Name = "Profesional", .Answered = 8, .Total = 8, .Score = 4.2},
+            New AspectInfo With {.Code = "C", .Name = "Kepribadian", .Answered = 6, .Total = 6, .Score = 3.8},
+            New AspectInfo With {.Code = "D", .Name = "Sosial", .Answered = 4, .Total = 4, .Score = 4.0}
+        }
+    End Function
+
+    Friend Function SeedHistory() As List(Of HistoryEntry)
+        Return New List(Of HistoryEntry) From {
+            New HistoryEntry With {.Code = "TI4102", .Name = "Algoritma & Struktur Data", .Lecturer = "Dr. Bayu Prakoso, M.T.", .ClassName = "A", .Submitted = "12 Nov 2026", .Average = 4.6, .Status = "Selesai"},
+            New HistoryEntry With {.Code = "TI4115", .Name = "Jaringan Komputer", .Lecturer = "Ir. Dewi Anggraini, M.T.", .ClassName = "A", .Submitted = "10 Nov 2026", .Average = 4.2, .Status = "Selesai"},
+            New HistoryEntry With {.Code = "TI4106", .Name = "Sistem Operasi", .Lecturer = "Hendra Wijaya, M.Kom.", .ClassName = "B", .Submitted = "08 Nov 2026", .Average = 4.8, .Status = "Selesai"},
+            New HistoryEntry With {.Code = "TI4218", .Name = "Rekayasa Perangkat Lunak", .Lecturer = "Siti Aminah, M.Kom.", .ClassName = "A", .Submitted = "05 Nov 2026", .Average = 4.5, .Status = "Selesai"},
+            New HistoryEntry With {.Code = "TI4007", .Name = "Matematika Diskrit", .Lecturer = "Dr. Agus Salim, M.Sc.", .ClassName = "A", .Submitted = "02 Nov 2026", .Average = 3.9, .Status = "Selesai"},
+            New HistoryEntry With {.Code = "TI4301", .Name = "Etika Profesi", .Lecturer = "Prof. Dr. Lestari H.", .ClassName = "A", .Submitted = "28 Okt 2026", .Average = 4.7, .Status = "Selesai"}
+        }
+    End Function
+End Module

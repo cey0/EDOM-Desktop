@@ -1,0 +1,13 @@
+# Build output
+bin/
+obj/
+.vs/
+*.user
+*.suo
+
+# Lokal / tidak untuk repo
+.freebuff/
+.cloud-attachments/
+*.db
+*.db-shm
+*.db-wal

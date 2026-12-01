@@ -2,6 +2,14 @@ Public Class User
     Public Property Nim As String
     Public Property Name As String
     Public Property Program As String
+    ''' mahasiswa, dosen, atau admin.
+    Public Property Role As String = "mahasiswa"
+
+    Public ReadOnly Property IsMahasiswa As Boolean
+        Get
+            Return Role <> "dosen" AndAlso Role <> "admin"
+        End Get
+    End Property
 
     ''' Inisial untuk avatar, mis. "Nadra Arifin" -> "NA".
     Public ReadOnly Property Initials As String
@@ -14,10 +22,46 @@ Public Class User
     End Property
 End Class
 
+''' Hasil penilaian terkumpul satu mata kuliah: dipakai layar dosen dan admin.
+Public Class CourseResult
+    Public Property Code As String
+    Public Property Name As String
+    Public Property ClassName As String
+    Public Property Lecturer As String
+    Public Property DosenNim As String
+    Public Property Responden As Integer
+    Public Property ScoreA As Double
+    Public Property ScoreB As Double
+    Public Property ScoreC As Double
+    Public Property ScoreD As Double
+    ''' Rata-rata umum yang tersimpan di riwayat; dipakai bila rincian kompetensi kosong.
+    Public Property Average As Double
+
+    ''' Skor fuzzy dari rata-rata tiap kompetensi; 0 bila belum ada penilaian.
+    Public ReadOnly Property Score As Double
+        Get
+            If Responden = 0 Then Return 0
+            If ScoreA > 0 OrElse ScoreB > 0 OrElse ScoreC > 0 OrElse ScoreD > 0 Then
+                Return FuzzyMamdani.Evaluate(ScoreA, ScoreB, ScoreC, ScoreD).Score
+            End If
+            Return FuzzyMamdani.Evaluate(Average, Average, Average, Average).Score
+        End Get
+    End Property
+
+    Public ReadOnly Property Predikat As String
+        Get
+            If Responden = 0 Then Return "Belum ada"
+            Return FuzzyMamdani.Predikat(Score)
+        End Get
+    End Property
+End Class
+
 Public Class Course
     Public Property Code As String
     Public Property Name As String
     Public Property Lecturer As String
+    ''' NIDN/NIP dosen pengampu; kosong berarti belum ditetapkan.
+    Public Property DosenNim As String = ""
     Public Property ClassName As String
     Public Property Schedule As String
     Public Property Credits As Integer
@@ -49,11 +93,19 @@ Public Class HistoryEntry
     Public Property Submitted As String
     Public Property Average As Double
     Public Property Status As String
+    ''' Rata-rata tiap kompetensi saat dikirim; 0 untuk riwayat lama.
+    Public Property ScoreA As Double
+    Public Property ScoreB As Double
+    Public Property ScoreC As Double
+    Public Property ScoreD As Double
 
-    ''' Skor EDOM 0 - 100. Riwayat hanya menyimpan satu rata-rata per mata kuliah,
-    ''' sehingga keempat kompetensi diperlakukan setara dengan rata-rata tersebut.
+    ''' Skor EDOM 0 - 100 dari keempat kompetensi saat dikirim. Riwayat lama yang
+    ''' belum menyimpan rincian memakai rata-rata umum untuk keempatnya.
     Public ReadOnly Property Score As Double
         Get
+            If ScoreA > 0 OrElse ScoreB > 0 OrElse ScoreC > 0 OrElse ScoreD > 0 Then
+                Return FuzzyMamdani.Evaluate(ScoreA, ScoreB, ScoreC, ScoreD).Score
+            End If
             Return FuzzyMamdani.Evaluate(Average, Average, Average, Average).Score
         End Get
     End Property
@@ -137,6 +189,20 @@ Public Module SampleData
         Return total
     End Function
 
+    ''' Rata-rata butir satu kompetensi yang sudah dijawab (skala 1-5), 0 bila kosong.
+    Public Function AnswerAverageFor(aspect As String) As Double
+        Dim total = 0.0
+        Dim count = 0
+        For Each question In Questions
+            If question.Aspect = aspect AndAlso question.Value > 0 Then
+                total += question.Value
+                count += 1
+            End If
+        Next
+        If count = 0 Then Return 0
+        Return total / count
+    End Function
+
     ''' Rata-rata seluruh butir yang sudah dijawab (skala 1-5).
     Public Function AnswerAverage() As Double
         Dim total = 0.0
@@ -155,17 +221,17 @@ Public Module SampleData
         Return New List(Of Course) From {
             New Course With {
                 .Code = "TI4201", .Name = "Pemrograman Web",
-                .Lecturer = "Dr. Ir. Sri Lestari, M.T.", .ClassName = "A",
+                .Lecturer = "Dr. Ir. Sri Lestari, M.T.", .ClassName = "A", .DosenNim = "198001012005",
                 .Schedule = "Senin 08.00", .Credits = 3, .Status = "Belum dinilai", .Average = 0
             },
             New Course With {
                 .Code = "TI4210", .Name = "Basis Data Lanjut",
-                .Lecturer = "Ahmad Fauzi, S.Kom., M.Kom.", .ClassName = "B",
+                .Lecturer = "Ahmad Fauzi, S.Kom., M.Kom.", .ClassName = "B", .DosenNim = "198505202010",
                 .Schedule = "Selasa 10.00", .Credits = 3, .Status = "Belum dinilai", .Average = 0
             },
             New Course With {
                 .Code = "TI4222", .Name = "Interaksi Manusia & Komputer",
-                .Lecturer = "Rina Kusuma, M.Ds.", .ClassName = "A",
+                .Lecturer = "Dr. Ir. Sri Lestari, M.T.", .ClassName = "A", .DosenNim = "198001012005",
                 .Schedule = "Rabu 13.00", .Credits = 2, .Status = "Belum dinilai", .Average = 0
             }
         }

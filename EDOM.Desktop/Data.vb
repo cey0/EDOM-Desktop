@@ -13,6 +13,12 @@ Public Module EdomStore
     Public Const DefaultName As String = "Nadra Arifin"
     Public Const DefaultProgram As String = "Mahasiswa · TI 2023"
     Public Const DefaultPassword As String = "edom123"
+    Public Const DefaultDosenUser As String = "198001012005"
+    Public Const DefaultDosenName As String = "Dr. Ir. Sri Lestari, M.T."
+    Public Const DefaultDosenTwoUser As String = "198505202010"
+    Public Const DefaultDosenTwoName As String = "Ahmad Fauzi, S.Kom., M.Kom."
+    Public Const DefaultAdminUser As String = "admin"
+    Public Const DefaultAdminName As String = "Admin Akademik"
 
     Public ReadOnly Property DatabasePath As String
         Get
@@ -29,11 +35,12 @@ Public Module EdomStore
     Public Sub Initialize()
         Using connection = Open()
             CreateSchema(connection)
+            EnsureColumns(connection)
             If ReadMeta(connection, "seeded") <> "1" Then
                 Seed(connection)
                 WriteMeta(connection, "seeded", "1")
             End If
-            EnsureDefaultUser(connection)
+            EnsureSeedAccounts(connection)
         End Using
         Reload()
     End Sub
@@ -43,7 +50,7 @@ Public Module EdomStore
         Using connection = Open()
             SampleData.Courses.Clear()
             Using command = connection.CreateCommand()
-                command.CommandText = "SELECT code, name, lecturer, class_name, schedule, credits, status, average FROM courses ORDER BY id"
+                command.CommandText = "SELECT code, name, lecturer, class_name, schedule, credits, status, average, dosen_nim FROM courses ORDER BY id"
                 Using reader = command.ExecuteReader()
                     Do While reader.Read()
                         SampleData.Courses.Add(New Course With {
@@ -54,7 +61,8 @@ Public Module EdomStore
                             .Schedule = reader.GetString(4),
                             .Credits = reader.GetInt32(5),
                             .Status = reader.GetString(6),
-                            .Average = reader.GetDouble(7)
+                            .Average = reader.GetDouble(7),
+                            .DosenNim = reader.GetString(8)
                         })
                     Loop
                 End Using
@@ -93,7 +101,7 @@ Public Module EdomStore
 
             SampleData.History.Clear()
             Using command = connection.CreateCommand()
-                command.CommandText = "SELECT id, code, name, lecturer, class_name, submitted, average, status FROM history ORDER BY id DESC"
+                command.CommandText = "SELECT id, code, name, lecturer, class_name, submitted, average, status, score_a, score_b, score_c, score_d FROM history ORDER BY id DESC"
                 Using reader = command.ExecuteReader()
                     Do While reader.Read()
                         SampleData.History.Add(New HistoryEntry With {
@@ -104,7 +112,11 @@ Public Module EdomStore
                             .ClassName = reader.GetString(4),
                             .Submitted = reader.GetString(5),
                             .Average = reader.GetDouble(6),
-                            .Status = reader.GetString(7)
+                            .Status = reader.GetString(7),
+                            .ScoreA = reader.GetDouble(8),
+                            .ScoreB = reader.GetDouble(9),
+                            .ScoreC = reader.GetDouble(10),
+                            .ScoreD = reader.GetDouble(11)
                         })
                     Loop
                 End Using
@@ -141,7 +153,7 @@ Public Module EdomStore
         If String.IsNullOrWhiteSpace(nim) OrElse String.IsNullOrEmpty(password) Then Return Nothing
         Using connection = Open()
             Using command = connection.CreateCommand()
-                command.CommandText = "SELECT nim, name, program, password_hash, password_salt FROM users WHERE nim = $nim"
+                command.CommandText = "SELECT nim, name, program, password_hash, password_salt, role FROM users WHERE nim = $nim"
                 command.Parameters.AddWithValue("$nim", nim.Trim())
                 Using reader = command.ExecuteReader()
                     If Not reader.Read() Then Return Nothing
@@ -151,7 +163,8 @@ Public Module EdomStore
                     Return New User With {
                         .Nim = reader.GetString(0),
                         .Name = reader.GetString(1),
-                        .Program = reader.GetString(2)
+                        .Program = reader.GetString(2),
+                        .Role = reader.GetString(5)
                     }
                 End Using
             End Using
@@ -164,27 +177,55 @@ Public Module EdomStore
         End Using
     End Function
 
-    ''' Database lama (sebelum tabel users ada) tetap mendapat akun demo.
-    Private Sub EnsureDefaultUser(connection As SqliteConnection)
+    ''' Akun demo untuk ketiga peran dibuat sekali bila belum ada. Database lama
+    ''' (sebelum kolom role) tetap mendapat akun dosen dan admin.
+    Private Sub EnsureSeedAccounts(connection As SqliteConnection)
+        EnsureUser(connection, DefaultNim, DefaultName, DefaultProgram, DefaultPassword, "mahasiswa")
+        EnsureUser(connection, DefaultDosenUser, DefaultDosenName, "Dosen · Teknik Informatika", DefaultPassword, "dosen")
+        EnsureUser(connection, DefaultDosenTwoUser, DefaultDosenTwoName, "Dosen · Teknik Informatika", DefaultPassword, "dosen")
+        EnsureUser(connection, DefaultAdminUser, DefaultAdminName, "Administrator akademik", DefaultPassword, "admin")
+
+        ' Mata kuliah contoh mendapat pengampu sesuai namanya bila belum ditetapkan.
         Using command = connection.CreateCommand()
-            command.CommandText = "SELECT COUNT(*) FROM users"
+            command.CommandText =
+                "UPDATE courses SET dosen_nim = $nim WHERE lecturer = $name AND (dosen_nim IS NULL OR dosen_nim = '')"
+            command.Parameters.AddWithValue("$nim", DefaultDosenUser)
+            command.Parameters.AddWithValue("$name", DefaultDosenName)
+            command.ExecuteNonQuery()
+        End Using
+        Using command = connection.CreateCommand()
+            command.CommandText =
+                "UPDATE courses SET dosen_nim = $nim WHERE lecturer = $name AND (dosen_nim IS NULL OR dosen_nim = '')"
+            command.Parameters.AddWithValue("$nim", DefaultDosenTwoUser)
+            command.Parameters.AddWithValue("$name", DefaultDosenTwoName)
+            command.ExecuteNonQuery()
+        End Using
+    End Sub
+
+    Private Sub EnsureUser(connection As SqliteConnection, nim As String, name As String,
+                           program As String, password As String, role As String)
+        Using command = connection.CreateCommand()
+            command.CommandText = "SELECT COUNT(*) FROM users WHERE nim = $nim"
+            command.Parameters.AddWithValue("$nim", nim)
             If Convert.ToInt32(command.ExecuteScalar()) > 0 Then Return
         End Using
-        InsertUser(connection, Nothing, DefaultNim, DefaultName, DefaultProgram, DefaultPassword)
+        InsertUser(connection, Nothing, nim, name, program, password, role)
     End Sub
 
     Private Sub InsertUser(connection As SqliteConnection, transaction As SqliteTransaction,
-                           nim As String, name As String, program As String, password As String)
+                           nim As String, name As String, program As String, password As String,
+                           role As String)
         Dim salt = Security.Cryptography.RandomNumberGenerator.GetBytes(16)
         Dim hash = HashPassword(password, salt)
         Using command = connection.CreateCommand()
             If transaction IsNot Nothing Then command.Transaction = transaction
             command.CommandText =
-                "INSERT INTO users (nim, name, program, password_hash, password_salt) " &
-                "VALUES ($nim, $name, $program, $hash, $salt)"
+                "INSERT INTO users (nim, name, program, role, password_hash, password_salt) " &
+                "VALUES ($nim, $name, $program, $role, $hash, $salt)"
             command.Parameters.AddWithValue("$nim", nim)
             command.Parameters.AddWithValue("$name", name)
             command.Parameters.AddWithValue("$program", program)
+            command.Parameters.AddWithValue("$role", role)
             command.Parameters.AddWithValue("$hash", Convert.ToBase64String(hash))
             command.Parameters.AddWithValue("$salt", Convert.ToBase64String(salt))
             command.ExecuteNonQuery()
@@ -246,14 +287,18 @@ Public Module EdomStore
                 Using command = connection.CreateCommand()
                     command.Transaction = transaction
                     command.CommandText =
-                        "INSERT INTO history (code, name, lecturer, class_name, submitted, average, status) " &
-                        "VALUES ($code, $name, $lecturer, $class, $submitted, $average, 'Selesai')"
+                        "INSERT INTO history (code, name, lecturer, class_name, submitted, average, status, score_a, score_b, score_c, score_d) " &
+                        "VALUES ($code, $name, $lecturer, $class, $submitted, $average, 'Selesai', $a, $b, $c, $d)"
                     command.Parameters.AddWithValue("$code", course.Code)
                     command.Parameters.AddWithValue("$name", course.Name)
                     command.Parameters.AddWithValue("$lecturer", course.Lecturer)
                     command.Parameters.AddWithValue("$class", course.ClassName)
                     command.Parameters.AddWithValue("$submitted", FormatDate(DateTime.Now))
                     command.Parameters.AddWithValue("$average", average)
+                    command.Parameters.AddWithValue("$a", SampleData.AnswerAverageFor("A"))
+                    command.Parameters.AddWithValue("$b", SampleData.AnswerAverageFor("B"))
+                    command.Parameters.AddWithValue("$c", SampleData.AnswerAverageFor("C"))
+                    command.Parameters.AddWithValue("$d", SampleData.AnswerAverageFor("D"))
                     command.ExecuteNonQuery()
                 End Using
 
@@ -277,6 +322,244 @@ Public Module EdomStore
                value.ToString("yyyy", CultureInfo.InvariantCulture)
     End Function
 
+    ''' Kolom baru ditambahkan ke database lama tanpa menghapus data.
+    Private Sub EnsureColumns(connection As SqliteConnection)
+        AddColumn(connection, "users", "role", "TEXT NOT NULL DEFAULT 'mahasiswa'")
+        AddColumn(connection, "courses", "dosen_nim", "TEXT NOT NULL DEFAULT ''")
+        AddColumn(connection, "history", "score_a", "REAL NOT NULL DEFAULT 0")
+        AddColumn(connection, "history", "score_b", "REAL NOT NULL DEFAULT 0")
+        AddColumn(connection, "history", "score_c", "REAL NOT NULL DEFAULT 0")
+        AddColumn(connection, "history", "score_d", "REAL NOT NULL DEFAULT 0")
+    End Sub
+
+    Private Sub AddColumn(connection As SqliteConnection, table As String, column As String, definition As String)
+        Using command = connection.CreateCommand()
+            command.CommandText = "PRAGMA table_info(" & table & ")"
+            Using reader = command.ExecuteReader()
+                Do While reader.Read()
+                    If String.Equals(reader.GetString(1), column, StringComparison.OrdinalIgnoreCase) Then Return
+                Loop
+            End Using
+        End Using
+        Using command = connection.CreateCommand()
+            command.CommandText = "ALTER TABLE " & table & " ADD COLUMN " & column & " " & definition
+            command.ExecuteNonQuery()
+        End Using
+    End Sub
+
+    ' ---------------------------------------------------------------- akun
+
+    ''' Daftar akun untuk layar admin, diurutkan menurut peran lalu nama.
+    Public Function LoadUsers() As List(Of User)
+        Dim result As New List(Of User)
+        Using connection = Open()
+            Using command = connection.CreateCommand()
+                command.CommandText = "SELECT nim, name, program, role FROM users ORDER BY CASE role WHEN 'admin' THEN 0 WHEN 'dosen' THEN 1 ELSE 2 END, name"
+                Using reader = command.ExecuteReader()
+                    Do While reader.Read()
+                        result.Add(New User With {
+                            .Nim = reader.GetString(0),
+                            .Name = reader.GetString(1),
+                            .Program = reader.GetString(2),
+                            .Role = reader.GetString(3)
+                        })
+                    Loop
+                End Using
+            End Using
+        End Using
+        Return result
+    End Function
+
+    Public Function LoadLecturers() As List(Of User)
+        Dim result As New List(Of User)
+        For Each item In LoadUsers()
+            If item.Role = "dosen" Then result.Add(item)
+        Next
+        Return result
+    End Function
+
+    ''' Menyimpan akun baru atau memperbarui akun lama. Kata sandi kosong berarti
+    ''' kata sandi lama dipertahankan. Mengembalikan pesan kesalahan, atau "".
+    Public Function SaveUser(nim As String, name As String, program As String,
+                             role As String, password As String) As String
+        nim = If(nim, "").Trim()
+        name = If(name, "").Trim()
+        If nim.Length = 0 Then Return "ID akun wajib diisi."
+        If name.Length = 0 Then Return "Nama wajib diisi."
+        If role <> "mahasiswa" AndAlso role <> "dosen" AndAlso role <> "admin" Then Return "Peran tidak dikenal."
+
+        Using connection = Open()
+            Using check = connection.CreateCommand()
+                check.CommandText = "SELECT COUNT(*) FROM users WHERE nim = $nim"
+                check.Parameters.AddWithValue("$nim", nim)
+                Dim exists = Convert.ToInt32(check.ExecuteScalar()) > 0
+                If Not exists AndAlso password.Length < 6 Then Return "Kata sandi minimal 6 karakter."
+
+                If exists Then
+                    Using command = connection.CreateCommand()
+                        command.CommandText = "UPDATE users SET name = $name, program = $program, role = $role WHERE nim = $nim"
+                        command.Parameters.AddWithValue("$nim", nim)
+                        command.Parameters.AddWithValue("$name", name)
+                        command.Parameters.AddWithValue("$program", program)
+                        command.Parameters.AddWithValue("$role", role)
+                        command.ExecuteNonQuery()
+                    End Using
+                    If password.Length > 0 Then SetPassword(connection, nim, password)
+                Else
+                    InsertUser(connection, Nothing, nim, name, program, password, role)
+                End If
+            End Using
+        End Using
+        Return ""
+    End Function
+
+    Private Sub SetPassword(connection As SqliteConnection, nim As String, password As String)
+        Dim salt = Security.Cryptography.RandomNumberGenerator.GetBytes(16)
+        Dim hash = HashPassword(password, salt)
+        Using command = connection.CreateCommand()
+            command.CommandText = "UPDATE users SET password_hash = $hash, password_salt = $salt WHERE nim = $nim"
+            command.Parameters.AddWithValue("$nim", nim)
+            command.Parameters.AddWithValue("$hash", Convert.ToBase64String(hash))
+            command.Parameters.AddWithValue("$salt", Convert.ToBase64String(salt))
+            command.ExecuteNonQuery()
+        End Using
+    End Sub
+
+    Public Sub DeleteUser(nim As String)
+        If nim = "" Then Return
+        Using connection = Open()
+            Using command = connection.CreateCommand()
+                command.CommandText = "DELETE FROM users WHERE nim = $nim"
+                command.Parameters.AddWithValue("$nim", nim)
+                command.ExecuteNonQuery()
+            End Using
+        End Using
+    End Sub
+
+    ' ---------------------------------------------------------------- mata kuliah
+
+    ''' Menambah mata kuliah baru atau memperbarui yang sudah ada.
+    ''' Mengembalikan pesan kesalahan, atau "" bila berhasil.
+    Public Function SaveCourse(course As Course, originalCode As String) As String
+        Dim code = If(course.Code, "").Trim().ToUpperInvariant()
+        Dim name = If(course.Name, "").Trim()
+        If code.Length = 0 Then Return "Kode mata kuliah wajib diisi."
+        If name.Length = 0 Then Return "Nama mata kuliah wajib diisi."
+        If course.Credits < 1 OrElse course.Credits > 6 Then Return "SKS harus antara 1 dan 6."
+
+        Using connection = Open()
+            Using check = connection.CreateCommand()
+                check.CommandText = "SELECT COUNT(*) FROM courses WHERE code = $code AND code <> $old"
+                check.Parameters.AddWithValue("$code", code)
+                check.Parameters.AddWithValue("$old", If(originalCode, ""))
+                If Convert.ToInt32(check.ExecuteScalar()) > 0 Then Return "Kode " & code & " sudah dipakai."
+            End Using
+
+            Dim lecturer = course.Lecturer
+            If course.DosenNim <> "" Then
+                Using command = connection.CreateCommand()
+                    command.CommandText = "SELECT name FROM users WHERE nim = $nim"
+                    command.Parameters.AddWithValue("$nim", course.DosenNim)
+                    Dim result As Object = command.ExecuteScalar()
+                    If result IsNot Nothing Then lecturer = Convert.ToString(result)
+                End Using
+            End If
+
+            Using command = connection.CreateCommand()
+                If String.IsNullOrEmpty(originalCode) Then
+                    command.CommandText =
+                        "INSERT INTO courses (code, name, lecturer, class_name, schedule, credits, status, average, dosen_nim) " &
+                        "VALUES ($code, $name, $lecturer, $class, $schedule, $credits, 'Belum dinilai', 0, $dosen)"
+                Else
+                    command.CommandText =
+                        "UPDATE courses SET code = $code, name = $name, lecturer = $lecturer, class_name = $class, " &
+                        "schedule = $schedule, credits = $credits, dosen_nim = $dosen WHERE code = $old"
+                    command.Parameters.AddWithValue("$old", originalCode)
+                End If
+                command.Parameters.AddWithValue("$code", code)
+                command.Parameters.AddWithValue("$name", name)
+                command.Parameters.AddWithValue("$lecturer", lecturer)
+                command.Parameters.AddWithValue("$class", If(course.ClassName, "A").Trim().ToUpperInvariant())
+                command.Parameters.AddWithValue("$schedule", If(course.Schedule, "").Trim())
+                command.Parameters.AddWithValue("$credits", course.Credits)
+                command.Parameters.AddWithValue("$dosen", course.DosenNim)
+                command.ExecuteNonQuery()
+            End Using
+        End Using
+        Reload()
+        Return ""
+    End Function
+
+    ''' Menghapus mata kuliah beserta draf jawabannya. Riwayat penilaian tetap disimpan.
+    Public Sub DeleteCourse(code As String)
+        If code = "" Then Return
+        Using connection = Open()
+            Using transaction = connection.BeginTransaction()
+                Using command = connection.CreateCommand()
+                    command.Transaction = transaction
+                    command.CommandText = "DELETE FROM answers WHERE course_code = $code"
+                    command.Parameters.AddWithValue("$code", code)
+                    command.ExecuteNonQuery()
+                End Using
+                Using command = connection.CreateCommand()
+                    command.Transaction = transaction
+                    command.CommandText = "DELETE FROM courses WHERE code = $code"
+                    command.Parameters.AddWithValue("$code", code)
+                    command.ExecuteNonQuery()
+                End Using
+                transaction.Commit()
+            End Using
+        End Using
+        Reload()
+    End Sub
+
+    ' ---------------------------------------------------------------- hasil
+
+    ''' Rekap hasil penilaian per mata kuliah. dosenNim kosong berarti semua mata
+    ''' kuliah (layar admin); bila diisi hanya mata kuliah yang diampu dosen itu.
+    Public Function LoadCourseResults(Optional dosenNim As String = "") As List(Of CourseResult)
+        Dim result As New List(Of CourseResult)
+        Using connection = Open()
+            Using command = connection.CreateCommand()
+                command.CommandText =
+                    "SELECT c.code, c.name, c.class_name, c.lecturer, c.dosen_nim, COUNT(h.id), " &
+                    "COALESCE(AVG(h.score_a), 0), COALESCE(AVG(h.score_b), 0), " &
+                    "COALESCE(AVG(h.score_c), 0), COALESCE(AVG(h.score_d), 0), COALESCE(AVG(h.average), 0) " &
+                    "FROM courses c LEFT JOIN history h ON h.code = c.code " &
+                    "WHERE ($dosen = '' OR c.dosen_nim = $dosen) " &
+                    "GROUP BY c.code ORDER BY c.id"
+                command.Parameters.AddWithValue("$dosen", If(dosenNim, ""))
+                Using reader = command.ExecuteReader()
+                    Do While reader.Read()
+                        result.Add(New CourseResult With {
+                            .Code = reader.GetString(0),
+                            .Name = reader.GetString(1),
+                            .ClassName = reader.GetString(2),
+                            .Lecturer = reader.GetString(3),
+                            .DosenNim = reader.GetString(4),
+                            .Responden = reader.GetInt32(5),
+                            .ScoreA = reader.GetDouble(6),
+                            .ScoreB = reader.GetDouble(7),
+                            .ScoreC = reader.GetDouble(8),
+                            .ScoreD = reader.GetDouble(9),
+                            .Average = reader.GetDouble(10)
+                        })
+                    Loop
+                End Using
+            End Using
+        End Using
+        Return result
+    End Function
+
+    ''' Riwayat penilaian satu mata kuliah, terbaru di atas.
+    Public Function LoadHistoryForCourse(code As String) As List(Of HistoryEntry)
+        Dim result As New List(Of HistoryEntry)
+        For Each entry In SampleData.History
+            If entry.Code = code Then result.Add(entry)
+        Next
+        Return result
+    End Function
+
     Private Function Open() As SqliteConnection
         Dim folder = Path.GetDirectoryName(DatabasePath)
         If Not String.IsNullOrEmpty(folder) Then Directory.CreateDirectory(folder)
@@ -289,11 +572,11 @@ Public Module EdomStore
         Using command = connection.CreateCommand()
             command.CommandText =
                 "CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value TEXT);" &
-                "CREATE TABLE IF NOT EXISTS courses (id INTEGER PRIMARY KEY AUTOINCREMENT, code TEXT NOT NULL UNIQUE, name TEXT NOT NULL, lecturer TEXT NOT NULL, class_name TEXT NOT NULL, schedule TEXT NOT NULL, credits INTEGER NOT NULL, status TEXT NOT NULL, average REAL NOT NULL);" &
+                "CREATE TABLE IF NOT EXISTS courses (id INTEGER PRIMARY KEY AUTOINCREMENT, code TEXT NOT NULL UNIQUE, name TEXT NOT NULL, lecturer TEXT NOT NULL, class_name TEXT NOT NULL, schedule TEXT NOT NULL, credits INTEGER NOT NULL, status TEXT NOT NULL, average REAL NOT NULL, dosen_nim TEXT NOT NULL DEFAULT '');" &
                 "CREATE TABLE IF NOT EXISTS questions (number INTEGER PRIMARY KEY, aspect TEXT NOT NULL, prompt TEXT NOT NULL, value INTEGER NOT NULL);" &
                 "CREATE TABLE IF NOT EXISTS aspects (code TEXT PRIMARY KEY, name TEXT NOT NULL, answered INTEGER NOT NULL, total INTEGER NOT NULL, score REAL NOT NULL);" &
-                "CREATE TABLE IF NOT EXISTS history (id INTEGER PRIMARY KEY AUTOINCREMENT, code TEXT NOT NULL, name TEXT NOT NULL, lecturer TEXT NOT NULL, class_name TEXT NOT NULL, submitted TEXT NOT NULL, average REAL NOT NULL, status TEXT NOT NULL);" &
-                "CREATE TABLE IF NOT EXISTS users (id INTEGER PRIMARY KEY AUTOINCREMENT, nim TEXT NOT NULL UNIQUE, name TEXT NOT NULL, program TEXT NOT NULL, password_hash TEXT NOT NULL, password_salt TEXT NOT NULL);" &
+                "CREATE TABLE IF NOT EXISTS history (id INTEGER PRIMARY KEY AUTOINCREMENT, code TEXT NOT NULL, name TEXT NOT NULL, lecturer TEXT NOT NULL, class_name TEXT NOT NULL, submitted TEXT NOT NULL, average REAL NOT NULL, status TEXT NOT NULL, score_a REAL NOT NULL DEFAULT 0, score_b REAL NOT NULL DEFAULT 0, score_c REAL NOT NULL DEFAULT 0, score_d REAL NOT NULL DEFAULT 0);" &
+                "CREATE TABLE IF NOT EXISTS users (id INTEGER PRIMARY KEY AUTOINCREMENT, nim TEXT NOT NULL UNIQUE, name TEXT NOT NULL, program TEXT NOT NULL, role TEXT NOT NULL DEFAULT 'mahasiswa', password_hash TEXT NOT NULL, password_salt TEXT NOT NULL);" &
                 "CREATE TABLE IF NOT EXISTS answers (course_code TEXT NOT NULL, number INTEGER NOT NULL, value INTEGER NOT NULL, PRIMARY KEY (course_code, number));"
             command.ExecuteNonQuery()
         End Using
@@ -305,8 +588,8 @@ Public Module EdomStore
                 Using command = connection.CreateCommand()
                     command.Transaction = transaction
                     command.CommandText =
-                        "INSERT INTO courses (code, name, lecturer, class_name, schedule, credits, status, average) " &
-                        "VALUES ($code, $name, $lecturer, $class, $schedule, $credits, $status, $average)"
+                        "INSERT INTO courses (code, name, lecturer, class_name, schedule, credits, status, average, dosen_nim) " &
+                        "VALUES ($code, $name, $lecturer, $class, $schedule, $credits, $status, $average, $dosen)"
                     command.Parameters.AddWithValue("$code", course.Code)
                     command.Parameters.AddWithValue("$name", course.Name)
                     command.Parameters.AddWithValue("$lecturer", course.Lecturer)
@@ -315,6 +598,7 @@ Public Module EdomStore
                     command.Parameters.AddWithValue("$credits", course.Credits)
                     command.Parameters.AddWithValue("$status", course.Status)
                     command.Parameters.AddWithValue("$average", course.Average)
+                    command.Parameters.AddWithValue("$dosen", course.DosenNim)
                     command.ExecuteNonQuery()
                 End Using
             Next
@@ -351,8 +635,8 @@ Public Module EdomStore
                 Using command = connection.CreateCommand()
                     command.Transaction = transaction
                     command.CommandText =
-                        "INSERT INTO history (code, name, lecturer, class_name, submitted, average, status) " &
-                        "VALUES ($code, $name, $lecturer, $class, $submitted, $average, $status)"
+                        "INSERT INTO history (code, name, lecturer, class_name, submitted, average, status, score_a, score_b, score_c, score_d) " &
+                        "VALUES ($code, $name, $lecturer, $class, $submitted, $average, $status, $a, $b, $c, $d)"
                     command.Parameters.AddWithValue("$code", entry.Code)
                     command.Parameters.AddWithValue("$name", entry.Name)
                     command.Parameters.AddWithValue("$lecturer", entry.Lecturer)
@@ -360,10 +644,14 @@ Public Module EdomStore
                     command.Parameters.AddWithValue("$submitted", entry.Submitted)
                     command.Parameters.AddWithValue("$average", entry.Average)
                     command.Parameters.AddWithValue("$status", entry.Status)
+                    command.Parameters.AddWithValue("$a", entry.Average)
+                    command.Parameters.AddWithValue("$b", entry.Average)
+                    command.Parameters.AddWithValue("$c", entry.Average)
+                    command.Parameters.AddWithValue("$d", entry.Average)
                     command.ExecuteNonQuery()
                 End Using
             Next
-            InsertUser(connection, transaction, DefaultNim, DefaultName, DefaultProgram, DefaultPassword)
+            InsertUser(connection, transaction, DefaultNim, DefaultName, DefaultProgram, DefaultPassword, "mahasiswa")
             transaction.Commit()
         End Using
     End Sub

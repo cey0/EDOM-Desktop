@@ -210,7 +210,7 @@ Public Partial Class LoginForm
         stack.Controls.Add(Ui.Label("Masuk ke EDOM", Theme.FontTitle, Theme.Ink, ContentAlignment.MiddleLeft), 0, 1)
         stack.Controls.Add(Ui.Label("Gunakan akun akademik Anda untuk melanjutkan.", Theme.FontSmall, Theme.Ink50, ContentAlignment.TopLeft), 0, 2)
 
-        _nim = New FormField("NIM") With {.Dock = DockStyle.Fill}
+        _nim = New FormField("NIM / NIDN / ID admin") With {.Dock = DockStyle.Fill}
         _nim.InputBox.PlaceholderText = "Contoh: " & EdomStore.DefaultNim
         stack.Controls.Add(_nim, 0, 4)
 
@@ -298,7 +298,7 @@ Public Partial Class LoginForm
         helpStack.RowStyles.Add(New RowStyle(SizeType.Absolute, 22))
         helpStack.RowStyles.Add(New RowStyle(SizeType.Percent, 100))
         helpStack.Controls.Add(Ui.Label("Belum punya akses?", Theme.FontUISemi, Theme.Ink, ContentAlignment.MiddleLeft), 0, 0)
-        helpStack.Controls.Add(Ui.Label("Akun demo: NIM " & EdomStore.DefaultNim & " · kata sandi " & EdomStore.DefaultPassword & ". Hubungi admin akademik jika NIM Anda belum terdaftar.", Theme.FontSmall, Theme.Ink50, ContentAlignment.TopLeft), 0, 1)
+        helpStack.Controls.Add(Ui.Label("Demo: mahasiswa " & EdomStore.DefaultNim & ", dosen " & EdomStore.DefaultDosenUser & ", admin " & EdomStore.DefaultAdminUser & " · sandi " & EdomStore.DefaultPassword & ".", Theme.FontSmall, Theme.Ink50, ContentAlignment.TopLeft), 0, 1)
         help.Controls.Add(helpStack)
         stack.Controls.Add(help, 0, 14)
 
@@ -330,9 +330,14 @@ Public Partial Class LoginForm
         End If
 
         SampleData.CurrentUser = user
-        Dim main As New MainForm()
-        AddHandler main.FormClosed, Sub() Close()
-        main.Show()
+        Dim nextForm As Form
+        If user.IsMahasiswa Then
+            nextForm = New MainForm()
+        Else
+            nextForm = New RoleShell(user)
+        End If
+        AddHandler nextForm.FormClosed, Sub() Close()
+        nextForm.Show()
         Hide()
     End Sub
 End Class

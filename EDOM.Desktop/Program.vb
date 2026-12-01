@@ -25,6 +25,15 @@ Public Module Program
             form = New LoginForm()
         ElseIf String.Equals(screenName, "preview", StringComparison.OrdinalIgnoreCase) Then
             form = New DesignPreviewForm()
+        ElseIf screenName.StartsWith("dosen", StringComparison.OrdinalIgnoreCase) OrElse
+               screenName.StartsWith("admin", StringComparison.OrdinalIgnoreCase) Then
+            Dim isDosen = screenName.StartsWith("dosen", StringComparison.OrdinalIgnoreCase)
+            Dim account = EdomStore.Authenticate(If(isDosen, EdomStore.DefaultDosenUser, EdomStore.DefaultAdminUser), EdomStore.DefaultPassword)
+            SampleData.CurrentUser = account
+            Dim shell As New RoleShell(account)
+            Dim target = screenName.Substring(5).TrimStart("-"c)
+            If target.Length > 0 Then shell.ShowScreen(target)
+            form = shell
         Else
             Dim main As New MainForm()
             main.ShowScreen(screenName)

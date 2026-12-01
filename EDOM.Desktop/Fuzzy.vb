@@ -1,10 +1,18 @@
-' Sistem Inferensi Fuzzy Mamdani untuk skor EDOM.
-' Mengikuti laporan "Sistem Inferensi Fuzzy EDOM":
-'   - 4 variabel input (Pedagogik, Profesional, Kepribadian, Sosial), domain 1.0 - 5.0
-'   - 5 himpunan fuzzy segitiga per variabel input
-'   - 1 variabel output "Skor EDOM", domain 0 - 100, 5 himpunan fuzzy segitiga
-'   - 10 basis aturan, implikasi min (alpha-cut), agregasi max, defuzzifikasi centroid
-' Alur: fuzzifikasi -> implikasi -> agregasi -> defuzzifikasi.
+' =====================================================================
+' SPESIFIKASI FINAL FUZZY MAMDANI EDOM - v1.0 (dibekukan 1 Desember 2026)
+' =====================================================================
+' Parameter di file ini adalah acuan tetap. Angka kurva, basis aturan,
+' normalisasi, dan predikat TIDAK diubah tanpa menaikkan SpecVersion dan
+' memperbarui dokumen "Spesifikasi Final Fuzzy Mamdani EDOM".
+'
+' Input  : 4 rata-rata kompetensi (Pedagogik, Profesional, Kepribadian,
+'          Sosial), domain 1,0 - 5,0. Butir pernyataan hanya penyusun
+'          rata-rata, bukan input langsung.
+' Output : 1 skor EDOM 0 - 100 + predikat.
+' Metode : Mamdani - 5 himpunan segitiga per input, 15 aturan (10 aturan
+'          laporan + 5 aturan cakupan), implikasi min, agregasi max,
+'          defuzzifikasi centroid, normalisasi 0 - 100.
+' Alur   : fuzzifikasi -> implikasi -> agregasi -> defuzzifikasi -> normalisasi.
 
 Public Class FuzzySet
     Public ReadOnly Property Name As String
@@ -49,6 +57,9 @@ Public Class FuzzyResult
 End Class
 
 Public Module FuzzyMamdani
+    ''' Versi spesifikasi final. Naikkan bila parameter fuzzy berubah.
+    Public Const SpecVersion As String = "1.0"
+
     Public Const InputMin As Double = 1.0
     Public Const InputMax As Double = 5.0
     Public Const ScoreMin As Double = 0.0
